@@ -1,4 +1,4 @@
-# `review`
+# review
 
 [![semantic versioning](https://img.shields.io/badge/semver-2.0.0-blue?logo=semver&style=flat-square)](https://semver.org/)
 [![types](https://img.shields.io/npm/types/msgpackr?style=flat-square)](README.md)
@@ -9,7 +9,7 @@
 A command line tool for automated code review. This package includes two
 commands: `review` and `respond`.
 
-This uses harness apps already on your machine. Command `npx review init`
+This uses the harness apps already on your machine. Command `npx review init`
 will prompt you for the harness and models to use, and save settings in
 a `.review.json` file.
 

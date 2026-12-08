@@ -1,1 +1,32 @@
-{}
+{
+  "name": "@substrate-system/review",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "review": "dist/cli/review.js",
+    "respond": "dist/cli/respond.js"
+  },
+  "files": [
+    "dist/*",
+    "skills/*"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run build && node ./dist/cli/review.js example/spec.md -m claude-sonnet-5-5",
+    "respond": "node ./dist/cli/respond.js ./example/spec.review-1.json -m gpt-6.1-terra",
+    "test": "npm run build && node --test test/",
+    "version": "npm run toc && README.md",
+    "toc": "markdown-toc --maxdepth 3 -i README.md"
+  },
+  "devDependencies": {
+    "@substrate-system/redeye": "^0.1.9",
+    "@types/node": "^26.6.11",
+    "markdown-toc": "^1.2.0",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "^8.8.2"
+  }
+}

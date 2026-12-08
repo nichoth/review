@@ -1,4 +1,9 @@
 node_modules
 bundle.js
 .DS_Store
+dist
 .env
+.agents
+.claude
+WIP.md
+example/*.review-*

@@ -38,11 +38,11 @@ Command `npx review init` also installs 2 skills: `review` and `respond`.
   * [`review save`](#review-save)
   * [`respond`](#respond)
 - [Develop](#develop)
-  * [Install dependencies](#install-dependencies)
   * [Build](#build)
   * [Test](#test)
   * [Run the CLI locally](#run-the-cli-locally)
   * [Run the example](#run-the-example)
+  * [Run the response](#run-the-response)
 - [Requirements](#requirements)
 - [See Also](#see-also)
 

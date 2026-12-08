@@ -406,3 +406,32 @@ test('null and absent configured effort use the harness default', () => {
         assert.equal(review.effort, null)
     }
 })
+
+test('--code on a spec fails before the harness starts', () => {
+    const { dir, harness, run } = setup()
+    const res = run([...ARGS, '--code'])
+    assert.notEqual(res.status, 0)
+    assert.equal(harness.calls().length, 0)
+    assert.ok(!fs.existsSync(reviewFile(dir, 1)))
+})
+
+test('--out writes the spec review there, with a relative spec', () => {
+    const { dir, harness, run } = setup()
+    const res = run([...ARGS, '--out', 'reviews'])
+    assert.equal(res.status, 0, res.stderr)
+    const review = JSON.parse(fs.readFileSync(
+        path.join(dir, 'reviews', 'auth.review-1.json'), 'utf8'))
+    assert.equal(review.spec, '../docs/auth.md')
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'docs')), ['auth.md'])
+    assert.deepEqual(harness.cwds(), [path.join(dir, 'docs')])
+})
+
+test('numbers a spec review by what is in --out', () => {
+    const { dir, run } = setup()
+    fs.mkdirSync(path.join(dir, 'reviews'))
+    fs.writeFileSync(path.join(dir, 'reviews', 'auth.review-3.json'), '')
+    fs.writeFileSync(reviewFile(dir, 7), '')
+    assert.equal(run([...ARGS, '--out', 'reviews']).status, 0)
+    assert.ok(fs.existsSync(
+        path.join(dir, 'reviews', 'auth.review-4.json')))
+})

@@ -1,9 +1,17 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
+export type Persona = 'auditor'|'adversary'|'pragmatist'
+
 export interface FakeHarnessOptions {
     // Stdout for each successive call. The last entry repeats.
-    outputs:string[];
+    outputs?:string[];
+    // The same, for each Persona. A call belongs to the Persona whose
+    // `# Persona: <Name>` marker line is in its prompt.
+    personas?:Record<Persona, string[]>;
+    // Hold every call until this many have started, and fail the ones
+    // that wait too long. Passes only when the calls overlap.
+    waitFor?:number;
     exitCode?:number;
 }
 
@@ -12,13 +20,16 @@ export interface FakeHarness {
     dir:string;
     // Argument lists of every call, in order.
     calls():string[][];
+    // Working directory of every call, in the same order.
+    cwds():string[];
 }
 
 /**
  * Install an executable named `name` in a new directory under `root`.
- * It records its argv and prints scripted output. A counter file picks
- * which scripted output to print, so a test can return invalid output
- * a set number of times before valid output.
+ * It records its argv and cwd and prints scripted output. A counter file
+ * picks which scripted output to print, so a test can return invalid
+ * output a set number of times before valid output. Each Persona has its
+ * own counter, because Persona runs overlap.
  */
 export function installFakeHarness (
     root:string,
@@ -26,32 +37,59 @@ export function installFakeHarness (
     opts:FakeHarnessOptions
 ):FakeHarness {
     const dir = fs.mkdtempSync(path.join(root, `fake-${name}-`))
-    const argvFile = path.join(dir, 'argv.jsonl')
-    const counterFile = path.join(dir, 'counter')
-    const outputsFile = path.join(dir, 'outputs.json')
-    fs.writeFileSync(outputsFile, JSON.stringify(opts.outputs))
-    fs.writeFileSync(counterFile, '0')
+    const callsFile = path.join(dir, 'calls.jsonl')
+    const scriptFile = path.join(dir, 'outputs.json')
+    fs.writeFileSync(scriptFile, JSON.stringify({
+        outputs: opts.outputs,
+        personas: opts.personas
+    }))
     const script = `#!${process.execPath}
 const fs = require('node:fs')
-fs.appendFileSync(${JSON.stringify(argvFile)},
-    JSON.stringify(process.argv.slice(2)) + '\\n')
-const outputs = JSON.parse(fs.readFileSync(${JSON.stringify(outputsFile)}))
-const n = Number(fs.readFileSync(${JSON.stringify(counterFile)}, 'utf8'))
-fs.writeFileSync(${JSON.stringify(counterFile)}, String(n + 1))
-process.stdout.write(outputs[Math.min(n, outputs.length - 1)])
-process.exit(${opts.exitCode ?? 0})
+const argv = process.argv.slice(2)
+const calls = ${JSON.stringify(callsFile)}
+fs.appendFileSync(calls,
+    JSON.stringify({ argv, cwd: process.cwd() }) + '\\n')
+const script = JSON.parse(fs.readFileSync(${JSON.stringify(scriptFile)}))
+let outputs = script.outputs
+let key = 'all'
+if (script.personas) {
+    const lines = argv.join('\\n').split('\\n')
+    key = Object.keys(script.personas).find(p => lines.includes(
+        '# Persona: ' + p[0].toUpperCase() + p.slice(1)))
+    if (!key) process.exit(97)
+    outputs = script.personas[key]
+}
+const counter = ${JSON.stringify(path.join(dir, 'counter-'))} + key
+const n = fs.existsSync(counter) ?
+    Number(fs.readFileSync(counter, 'utf8')) :
+    0
+fs.writeFileSync(counter, String(n + 1))
+const started = () => fs.readFileSync(calls, 'utf8').split('\\n').length - 1
+const deadline = Date.now() + 5000
+const answer = () => {
+    if (started() < ${opts.waitFor ?? 0}) {
+        if (Date.now() > deadline) process.exit(98)
+        return setTimeout(answer, 20)
+    }
+    process.stdout.write(outputs[Math.min(n, outputs.length - 1)])
+    process.exitCode = ${opts.exitCode ?? 0}
+}
+answer()
 `
     const bin = path.join(dir, name)
     fs.writeFileSync(bin, script, { mode: 0o755 })
 
+    const records = ():{ argv:string[], cwd:string }[] => {
+        if (!fs.existsSync(callsFile)) return []
+        return fs.readFileSync(callsFile, 'utf8')
+            .split('\n')
+            .filter(Boolean)
+            .map(line => JSON.parse(line))
+    }
+
     return {
         dir,
-        calls () {
-            if (!fs.existsSync(argvFile)) return []
-            return fs.readFileSync(argvFile, 'utf8')
-                .split('\n')
-                .filter(Boolean)
-                .map(line => JSON.parse(line))
-        }
+        calls: () => records().map(r => r.argv),
+        cwds: () => records().map(r => r.cwd)
     }
 }

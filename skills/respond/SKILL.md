@@ -2,19 +2,26 @@
 name: respond
 disable-model-invocation: true
 description: >
-   Answer every finding of a review JSON file and save the verdicts as a
+   Answer every finding of a spec or code review JSON file and save the verdicts as a
    numbered response JSON file. Use when asked to respond to a review.
 ---
 
 # Respond to a review
 
-1. Read `prompt.md` in this folder and follow it to answer the review
-   file the user named, with one response for each Finding. It
+1. Read the review file the user named. A review with a `code` field is
+   a code review; any other is a spec review. Read the matching prompt in
+   this folder and follow it, with one response for each Finding. It
    describes the JSON you must produce.
+    - Spec review: `prompt.md`.
+    - Code review: `code-prompt.md`.
+
+   Where the prompt says a path is named at the end of it, use the
+   review's `code` and `spec` fields. They are relative to the review
+   file's folder. A code review without `spec` has no `Spec file:`.
 2. Add a `review` field to that JSON object with the review file's
    path relative to the repo root. Write the object to a temp file,
-   for example `/tmp/response-content.json`. Do not edit the spec or any other
-   file.
+   for example `/tmp/response-content.json`. The temp file is the only
+   file you write.
 3. Save it, passing the model you are running as, and optionally the
    harness and `--effort`:
 

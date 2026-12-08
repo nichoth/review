@@ -89,7 +89,7 @@ test('a real folder at .claude/skills/review is never replaced', () => {
     }
 })
 
-test('specs named init and save are reviewable as ./init', () => {
+test('files named init and save are reviewable as ./init', () => {
     const { dir } = setup()
     const content = JSON.stringify({
         structured_output: {
@@ -98,12 +98,14 @@ test('specs named init and save are reviewable as ./init', () => {
     })
     const harness = installFakeHarness(dir, 'claude', { outputs: [content] })
     for (const name of ['init', 'save']) {
-        fs.writeFileSync(path.join(dir, name), '# spec\n')
+        fs.writeFileSync(path.join(dir, name), '#!/bin/sh\n')
         const res = runBin(REVIEW_BIN,
             [`./${name}`, 'claude', '-m', 'claude-opus-5-5'],
             { cwd: dir, pathDirs: [harness.dir] })
         assert.equal(res.status, 0, res.stderr)
-        assert.ok(fs.existsSync(path.join(dir, `${name}.review-1.json`)))
+        // No extension, so these are Code and go to `.scratch`.
+        assert.ok(fs.existsSync(
+            path.join(dir, '.scratch', `${name}.review-1.json`)))
     }
 })
 
@@ -230,4 +232,26 @@ sys.exit(proc.returncode)
     assert.equal(fs.readFileSync(path.join(dir, '.review.json'), 'utf8'),
         'created by another process\n')
     assert.match(res.stdout, /skipped \.review\.json/)
+})
+
+test('init installs the Persona prompts with the review skill', () => {
+    const { dir, run } = setup()
+    assert.equal(run(['init']).status, 0)
+    const files = ['auditor', 'adversary', 'pragmatist', 'rules', 'NOTICE']
+    for (const file of files) {
+        const rel = path.join('personas', `${file}.md`)
+        assert.deepEqual(
+            fs.readFileSync(
+                path.join(dir, '.agents', 'skills', 'review', rel)),
+            fs.readFileSync(shipped('review', rel)))
+    }
+})
+
+test('init installs the code response prompt with the respond skill', () => {
+    const { dir, run } = setup()
+    assert.equal(run(['init']).status, 0)
+    assert.deepEqual(
+        fs.readFileSync(path.join(
+            dir, '.agents', 'skills', 'respond', 'code-prompt.md')),
+        fs.readFileSync(shipped('respond', 'code-prompt.md')))
 })

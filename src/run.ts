@@ -17,12 +17,12 @@ export type AttemptResult<T> =
  * parsed value, or a list of problems. A harness that exits non-zero is
  * not retried. `raw` is the last stdout, for the failed log.
  */
-export function runWithRetry<T> (
+export async function runWithRetry<T> (
     adapter:HarnessAdapter,
     req:HarnessRequest,
     cwd:string,
     validate:(content:unknown) => { value:T }|{ problems:string[] }
-):AttemptResult<T> {
+):Promise<AttemptResult<T>> {
     let problems:string[] = []
     let raw = ''
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -31,7 +31,7 @@ export function runWithRetry<T> (
                 'problems and answer again:\n' +
                 problems.map(p => `- ${p}`).join('\n') + '\n' :
             req.prompt
-        const result = runHarness(adapter, { ...req, prompt }, cwd)
+        const result = await runHarness(adapter, { ...req, prompt }, cwd)
         raw = result.stdout
         if (!result.ok) {
             return {

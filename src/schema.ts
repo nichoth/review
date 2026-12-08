@@ -1,3 +1,8 @@
+// The order here is the order of the merged Findings.
+export const PERSONAS = ['Auditor', 'Adversary', 'Pragmatist'] as const
+
+export type Persona = typeof PERSONAS[number]
+
 export interface Finding {
     id:string;
     title:string;
@@ -5,6 +10,8 @@ export interface Finding {
     description:string;
     evidence:string[];
     recommendation:string;
+    // Set by the tool, on the Findings of a code review only.
+    persona?:Persona;
 }
 
 // The part of a Review File the model writes.
@@ -13,15 +20,29 @@ export interface ReviewContent {
     findings:Finding[];
 }
 
-export interface ReviewFile extends ReviewContent {
-    spec:string;
-    specSha256:string;
+interface ReviewMetadata {
     model:string;
     harness:string;
     effort:string|null;
     commit:string|null;
     createdAt:string;
 }
+
+export interface SpecReviewFile extends ReviewContent, ReviewMetadata {
+    spec:string;
+    specSha256:string;
+    code?:undefined;
+}
+
+// The presence of `code` is what tells the two kinds apart.
+export interface CodeReviewFile extends ReviewContent, ReviewMetadata {
+    code:string;
+    codeSha256:string|null;
+    spec?:string;
+    specSha256?:string;
+}
+
+export type ReviewFile = SpecReviewFile|CodeReviewFile
 
 const SEVERITIES = ['high', 'medium', 'low']
 const ID_PATTERN = /^F-\d{3}$/
@@ -109,13 +130,34 @@ export function validateReviewContent (value:unknown):string[] {
 }
 
 /**
+ * Check that each Finding of a code review names its Persona. Expects
+ * content that passed `validateReviewContent`.
+ */
+export function validatePersonas (findings:Finding[]):string[] {
+    return findings.flatMap((f, i) => PERSONAS.includes(f.persona!) ?
+        [] :
+        [`findings[${i}].persona must be one of ${PERSONAS.join(', ')}`])
+}
+
+/**
  * Check a complete Review File, metadata included.
  */
 export function validateReviewFile (value:unknown):string[] {
     const errors = validateReviewContent(value)
     if (!isObject(value)) return errors
-    for (const key of ['spec', 'specSha256', 'model', 'harness',
-        'createdAt']) {
+    const required = ['model', 'harness', 'createdAt']
+    const hasCode = value['code'] !== undefined
+    const hasSpec = value['spec'] !== undefined
+    if (hasCode) {
+        required.push('code')
+        const hash = value['codeSha256']
+        if (hash !== null && (typeof hash !== 'string' || hash === '')) {
+            errors.push('codeSha256 must be a non-empty string or null')
+        }
+    }
+    if (hasSpec) required.push('spec', 'specSha256')
+    if (!hasCode && !hasSpec) errors.push('spec or code is required')
+    for (const key of required) {
         if (typeof value[key] !== 'string' || value[key] === '') {
             errors.push(`${key} must be a non-empty string`)
         }
@@ -146,16 +188,30 @@ export interface ResponseContent {
     responses:Response[];
 }
 
-export interface ResponseFile extends ResponseContent {
-    spec:string;
+export interface ResponseMetadata {
     review:string;
     model:string;
     harness:string;
     effort:string|null;
     commit:string|null;
     createdAt:string;
-    specChanged:boolean;
 }
+
+export interface SpecResponseFile extends ResponseContent, ResponseMetadata {
+    spec:string;
+    specChanged:boolean;
+    code?:undefined;
+}
+
+export interface CodeResponseFile extends ResponseContent, ResponseMetadata {
+    code:string;
+    // Null when the review has no `codeSha256` to compare with.
+    codeChanged:boolean|null;
+    spec?:string;
+    specChanged?:boolean;
+}
+
+export type ResponseFile = SpecResponseFile|CodeResponseFile
 
 export const responseContentSchema = {
     type: 'object',

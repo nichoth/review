@@ -6,6 +6,21 @@ Supersedes the file format and naming parts of
 [ADR-005](ADR-005-one-review-per-run-numbered-file.md). One review per
 run and never overwriting still hold.
 
+Amended by [ADR-012](ADR-012-code-is-a-target.md),
+[ADR-013](ADR-013-three-personas-review-code.md) and
+[ADR-014](ADR-014-code-review-output-and-digest.md). The decision below
+describes a spec review. A code review differs:
+
+- The Review File has `code` and `codeSha256` (`null` for a directory
+  outside git), and `spec` and `specSha256` only when a Spec was given.
+  Each finding also has a `persona`. It is written to `./.scratch` as
+  `<target>.review-<n>.json`.
+- The Response File has `code` and `codeChanged` (`null` when
+  `codeSha256` is `null`), and `spec` and `specChanged` only when the
+  review had a Spec.
+- For either kind, `spec` and `code` are paths relative to the Review
+  File's directory, which `--out` may set.
+
 ## Context
 
 ADR-005 wrote each review as markdown. `respond` needs to answer each

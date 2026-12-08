@@ -4,6 +4,12 @@
 
 **Date:** 2026-12-05
 
+Amended by [ADR-013](ADR-013-three-personas-review-code.md) and
+[ADR-014](ADR-014-code-review-output-and-digest.md): one run still writes
+one Review File, though a code review starts the harness three times, once
+per Persona. A code review goes to `./.scratch`, not next to its Target,
+and `--out` can move either kind.
+
 ## Context
 
 Reviews are meant to accumulate: a spec gets reviewed, revised and reviewed

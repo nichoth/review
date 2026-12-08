@@ -246,3 +246,328 @@ test('save requires a model even with reviewer config', () => {
     assert.deepEqual(harness.calls(), [])
     assert.deepEqual(list(), ['auth.md'])
 })
+
+const CODE_TEXT = 'export const a = 1\n'
+
+const seen = (id:string, persona:string) => ({ ...finding(id), persona })
+
+const codeReview = (extra:object = {}) => ({
+    code: 'src/run.ts',
+    summary: 'sum',
+    findings: [seen('F-001', 'Auditor'), seen('F-002', 'Pragmatist')],
+    ...extra
+})
+
+function setupCode () {
+    const base = setup()
+    fs.mkdirSync(path.join(base.dir, 'src'))
+    fs.writeFileSync(path.join(base.dir, 'src', 'run.ts'), CODE_TEXT)
+    const readAt = (...parts:string[]) => JSON.parse(
+        fs.readFileSync(path.join(base.dir, ...parts), 'utf8'))
+    return { ...base, readAt }
+}
+
+test('a code review is saved into .scratch with its personas', () => {
+    const { run, temp, harness, readAt } = setupCode()
+    const res = run([temp(codeReview()), ...MODEL])
+    assert.equal(res.status, 0, res.stderr)
+    const file = readAt('.scratch', 'run.ts.review-1.json')
+    assert.equal(file.code, '../src/run.ts')
+    assert.equal(file.codeSha256, sha(CODE_TEXT))
+    assert.equal(file.summary, 'sum')
+    assert.deepEqual(file.findings.map((f:{ persona:string }) => f.persona),
+        ['Auditor', 'Pragmatist'])
+    assert.equal(file.spec, undefined)
+    assert.equal(file.specSha256, undefined)
+    assert.deepEqual(harness.calls(), [])
+})
+
+for (const target of ['src', './src/', '.']) {
+    test(`saving ${target} names and hashes it as review does`, () => {
+        const dir = tempDir()
+        // Outside `dir`, so neither is ever part of the Target.
+        const outside = tempDir()
+        fs.mkdirSync(path.join(dir, 'src'))
+        fs.writeFileSync(path.join(dir, 'src', 'run.ts'), CODE_TEXT)
+        execFileSync('git', ['init', '-q'], { cwd: dir })
+        const answers = [JSON.stringify({
+            structured_output: { summary: 's', findings: [] }
+        })]
+        const harness = installFakeHarness(outside, 'claude', {
+            personas: {
+                auditor: answers, adversary: answers, pragmatist: answers
+            }
+        })
+        const temp = path.join(outside, 'out.json')
+        fs.writeFileSync(temp, JSON.stringify(codeReview({ code: target })))
+        const run = (args:string[]) => {
+            const res = runBin(REVIEW_BIN, [...args, ...MODEL],
+                { cwd: dir, pathDirs: [harness.dir] })
+            assert.equal(res.status, 0, res.stderr)
+            const written = res.stdout.trim()
+            return {
+                written,
+                file: JSON.parse(fs.readFileSync(
+                    path.join(dir, written), 'utf8'))
+            }
+        }
+        const reviewed = run([target])
+        const saved = run(['save', temp])
+        assert.equal(saved.written,
+            reviewed.written.replace('review-1', 'review-2'))
+        assert.equal(saved.file.code, reviewed.file.code)
+        assert.equal(typeof saved.file.codeSha256, 'string')
+        assert.equal(saved.file.codeSha256, reviewed.file.codeSha256)
+    })
+}
+
+test('an empty directory is not saved as a code review', () => {
+    const { dir, run, temp } = setupCode()
+    fs.mkdirSync(path.join(dir, 'empty'))
+    const res = run([temp(codeReview({ code: 'empty' })), ...MODEL])
+    assert.notEqual(res.status, 0)
+    assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
+})
+
+test('a spec file given as code is rejected', () => {
+    const { dir, run, temp } = setupCode()
+    const res = run([temp(codeReview({ code: 'docs/auth.md' })), ...MODEL])
+    assert.notEqual(res.status, 0)
+    assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
+})
+
+test('a spec beside the code is recorded with its hash', () => {
+    const { run, temp, readAt } = setupCode()
+    const out = temp(codeReview({ spec: 'docs/auth.md' }))
+    const res = run([out, ...MODEL])
+    assert.equal(res.status, 0, res.stderr)
+    const file = readAt('.scratch', 'run.ts.review-1.json')
+    assert.equal(file.code, '../src/run.ts')
+    assert.equal(file.spec, '../docs/auth.md')
+    assert.equal(file.specSha256, sha(SPEC_TEXT))
+})
+
+for (const spec of ['docs/gone.md', '', null]) {
+    test(`a code review with spec ${JSON.stringify(spec)} fails`, () => {
+        const { dir, run, temp } = setupCode()
+        const res = run([temp(codeReview({ spec })), ...MODEL])
+        assert.notEqual(res.status, 0)
+        assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
+    })
+}
+
+test('--out writes a code review into that directory', () => {
+    const { dir, run, temp, readAt } = setupCode()
+    const res = run([temp(codeReview()), ...MODEL, '--out', 'out/reviews'])
+    assert.equal(res.status, 0, res.stderr)
+    const file = readAt('out', 'reviews', 'run.ts.review-1.json')
+    assert.equal(file.code, '../../src/run.ts')
+    assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
+})
+
+test('--out writes a spec review into that directory', () => {
+    const { run, temp, list, readAt } = setupCode()
+    const out = temp({
+        spec: 'docs/auth.md', summary: 's', findings: [finding('F-001')]
+    })
+    const res = run([out, ...MODEL, '--out', 'reviews'])
+    assert.equal(res.status, 0, res.stderr)
+    const file = readAt('reviews', 'auth.review-1.json')
+    assert.equal(file.spec, '../docs/auth.md')
+    assert.equal(file.specSha256, sha(SPEC_TEXT))
+    assert.deepEqual(list(), ['auth.md'])
+})
+
+test('--out is rejected when saving a response', () => {
+    const { dir, run, temp, list } = setup()
+    fs.writeFileSync(path.join(dir, 'docs', 'auth.review-1.json'),
+        JSON.stringify(reviewFileJson()))
+    const before = list()
+    const out = temp({
+        review: 'docs/auth.review-1.json',
+        responses: [answer('F-001'), answer('F-002')]
+    })
+    const res = run([out, ...MODEL, '--out', 'reviews'])
+    assert.notEqual(res.status, 0)
+    assert.deepEqual(list(), before)
+    assert.ok(!fs.existsSync(path.join(dir, 'reviews')))
+})
+
+const BAD_PERSONAS:[string, object][] = [
+    ['missing', finding('F-002')],
+    ['unknown', seen('F-002', 'Optimist')],
+    ['lower case', seen('F-002', 'auditor')]
+]
+
+for (const [name, bad] of BAD_PERSONAS) {
+    test(`a code finding with a ${name} persona writes nothing`, () => {
+        const { dir, run, temp } = setupCode()
+        const out = temp(codeReview({
+            findings: [seen('F-001', 'Adversary'), bad]
+        }))
+        const res = run([out, ...MODEL])
+        assert.notEqual(res.status, 0)
+        assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
+    })
+}
+
+// A saved code review of `src/run.ts`, answered by a temp file.
+function setupAnswer (reviewExtra:object = {}) {
+    const base = setupCode()
+    const review = {
+        ...reviewFileJson(),
+        spec: undefined,
+        specSha256: undefined,
+        code: '../src/run.ts',
+        codeSha256: sha(CODE_TEXT),
+        findings: [seen('F-001', 'Auditor'), seen('F-002', 'Adversary')],
+        ...reviewExtra
+    }
+    const scratch = path.join(base.dir, '.scratch')
+    fs.mkdirSync(scratch)
+    fs.writeFileSync(path.join(scratch, 'run.ts.review-1.json'),
+        JSON.stringify(review))
+    const out = base.temp({
+        review: '.scratch/run.ts.review-1.json',
+        responses: [answer('F-001'), answer('F-002')]
+    })
+    const answerIt = () => base.run([out, ...MODEL])
+    const response = () =>
+        base.readAt('.scratch', 'run.ts.review-1.response-1.json')
+    return { ...base, scratch, answerIt, response }
+}
+
+test('a response to a code review is saved next to it', () => {
+    const { harness, answerIt, response } = setupAnswer()
+    const res = answerIt()
+    assert.equal(res.status, 0, res.stderr)
+    const file = response()
+    assert.equal(file.code, '../src/run.ts')
+    assert.equal(file.codeChanged, false)
+    assert.equal(file.review, 'run.ts.review-1.json')
+    assert.equal(file.responses.length, 2)
+    assert.ok(!('spec' in file))
+    assert.ok(!('specChanged' in file))
+    assert.deepEqual(harness.calls(), [])
+})
+
+test('a response keeps the spec of a code review', () => {
+    const { spec, answerIt, response } = setupAnswer({
+        spec: '../docs/auth.md', specSha256: sha(SPEC_TEXT)
+    })
+    fs.writeFileSync(spec, SPEC_TEXT + 'edited\n')
+    const res = answerIt()
+    assert.equal(res.status, 0, res.stderr)
+    const file = response()
+    assert.equal(file.spec, '../docs/auth.md')
+    assert.equal(file.specChanged, true)
+    assert.equal(file.codeChanged, false)
+})
+
+test('codeChanged is true after the reviewed file changes', () => {
+    const { dir, answerIt, response } = setupAnswer()
+    fs.appendFileSync(path.join(dir, 'src', 'run.ts'), '// edited\n')
+    const res = answerIt()
+    assert.equal(res.status, 0, res.stderr)
+    assert.equal(response().codeChanged, true)
+})
+
+test('codeChanged is null when the review has no codeSha256', () => {
+    const { answerIt, response } = setupAnswer({
+        code: '../src', codeSha256: null
+    })
+    const res = answerIt()
+    assert.equal(res.status, 0, res.stderr)
+    assert.equal(response().codeChanged, null)
+})
+
+for (const codeSha256 of [sha(CODE_TEXT), null]) {
+    const kind = codeSha256 === null ? 'no' : 'a'
+    test(`missing code with ${kind} hash writes nothing`, () => {
+        const { dir, scratch, answerIt } = setupAnswer({ codeSha256 })
+        fs.rmSync(path.join(dir, 'src', 'run.ts'))
+        const res = answerIt()
+        assert.notEqual(res.status, 0)
+        assert.deepEqual(fs.readdirSync(scratch), ['run.ts.review-1.json'])
+    })
+}
+
+test('a code review can be saved into the directory it is of', () => {
+    const { dir, run, temp } = setup()
+    execFileSync('git', ['init', '-q'], { cwd: dir })
+    fs.mkdirSync(path.join(dir, 'src'))
+    fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'a\n')
+    const out = temp({
+        code: 'src',
+        summary: 'sum',
+        findings: [{ ...finding('F-001'), persona: 'Auditor' }]
+    })
+    const save = () => {
+        const res = run([out, '--out', 'src', ...MODEL])
+        assert.equal(res.status, 0, res.stderr)
+        return JSON.parse(fs.readFileSync(
+            path.resolve(dir, res.stdout.trim()), 'utf8'))
+    }
+    const first = save()
+    assert.equal(first.code, '.')
+    assert.equal(save().codeSha256, first.codeSha256)
+})
+
+test('a spec response records the commit of the spec', () => {
+    const { dir, run, temp } = setup()
+    const docs = path.join(dir, 'docs')
+    const git = (...args:string[]) => execFileSync('git', [
+        '-c', 'user.name=t', '-c', 'user.email=t@t', ...args
+    ], { cwd: docs, encoding: 'utf8' }).trim()
+    git('init', '-q')
+    git('add', '.')
+    git('commit', '-q', '-m', 'x')
+    const reviews = path.join(dir, 'reviews')
+    fs.mkdirSync(reviews)
+    fs.writeFileSync(path.join(reviews, 'auth.review-1.json'),
+        JSON.stringify({
+            spec: '../docs/auth.md',
+            specSha256: sha(SPEC_TEXT),
+            model: 'claude-opus-5-5',
+            harness: 'claude',
+            effort: null,
+            commit: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            summary: 's',
+            findings: [finding('F-001')]
+        }))
+    const out = temp({
+        review: 'reviews/auth.review-1.json',
+        responses: [{
+            id: 'F-001',
+            verdict: 'confirmed',
+            reasoning: 'r',
+            evidence: [],
+            action: 'a'
+        }]
+    })
+    const res = run([out, ...MODEL])
+    assert.equal(res.status, 0, res.stderr)
+    const file = JSON.parse(fs.readFileSync(
+        path.resolve(dir, res.stdout.trim()), 'utf8'))
+    assert.equal(file.commit, git('rev-parse', 'HEAD'))
+})
+
+test('an unreadable file in a Code directory is reported', {
+    // The mode does not stop root from reading.
+    skip: process.getuid?.() === 0
+}, () => {
+    const { dir, run, temp } = setup()
+    execFileSync('git', ['init', '-q'], { cwd: dir })
+    fs.mkdirSync(path.join(dir, 'src'))
+    fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'a\n', { mode: 0 })
+    const res = run([temp({
+        code: 'src',
+        summary: 'sum',
+        findings: []
+    }), ...MODEL])
+    assert.equal(res.status, 1)
+    // Reported by the command, not thrown out of it.
+    assert.ok(res.stderr.startsWith('review: '), res.stderr)
+    assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
+})

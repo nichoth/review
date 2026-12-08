@@ -5,6 +5,22 @@
 Amended by [ADR-011](ADR-011-review-config-file.md): `init` also
 writes the Review Config, and `init --skills` installs only the skills.
 
+Amended by [ADR-012](ADR-012-code-is-a-target.md) and
+[ADR-013](ADR-013-three-personas-review-code.md):
+
+- A skill is a folder with more than one prompt. `init` also installs the
+  Persona prompts (`review/personas/`) and the code response prompt
+  (`respond/code-prompt.md`).
+- The `review` skill covers code. The agent follows the three Persona
+  prompts in turn and merges the Findings itself, since there is no tool
+  step to do it.
+- `review save` takes a `code` field in place of `spec`, with `spec`
+  optional beside it, requires a known `persona` on each Finding, and
+  accepts `--out` for a review. It does not renumber ids or build the
+  summary. It also saves a response to a code review.
+- A file named `init` or `save` has no spec extension, so `./init` and
+  `./save` are now reviewed as Code.
+
 ## Context
 
 Besides the CLI, a review or response can be run in-session: an agent

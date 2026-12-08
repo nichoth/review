@@ -13,6 +13,24 @@ export function specStem (specPath:string):string {
     return ext ? specPath.slice(0, -ext.length) : specPath
 }
 
+const SPEC_EXTENSIONS = ['.md', '.markdown', '.txt']
+
+/**
+ * A markdown or text file is a Spec. Any other Target is Code.
+ */
+export function isSpecPath (targetPath:string):boolean {
+    const ext = path.extname(targetPath).toLowerCase()
+    return SPEC_EXTENSIONS.includes(ext)
+}
+
+/**
+ * Stem of a code review in `outDir`. The extension is kept, e.g.
+ * `src/run.ts` -> `<outDir>/run.ts`.
+ */
+export function codeStem (codePath:string, outDir:string):string {
+    return path.join(outDir, path.basename(codePath))
+}
+
 /**
  * One more than the highest `<stem>.review-<n>.json` in the directory.
  */

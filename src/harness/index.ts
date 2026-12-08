@@ -1,6 +1,6 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { claude } from './claude.ts'
 import { pi } from './pi.ts'
 import { codex } from './codex.ts'
@@ -49,20 +49,56 @@ export interface HarnessResult {
     stderr:string;
 }
 
+// Output past this many bytes on one stream kills the harness.
+const MAX_OUTPUT = 64 * 1024 * 1024
+
+/**
+ * Run the harness without blocking, so several runs can be in flight.
+ * Never rejects: a harness that cannot start resolves with `ok: false`.
+ */
 export function runHarness (
     adapter:HarnessAdapter,
     req:HarnessRequest,
     cwd:string
-):HarnessResult {
-    const res = spawnSync(adapter.bin, adapter.buildArgs(req), {
-        cwd,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        maxBuffer: 64 * 1024 * 1024
+):Promise<HarnessResult> {
+    const args = adapter.buildArgs(req)
+    return new Promise(resolve => {
+        const stdout:Buffer[] = []
+        const stderr:Buffer[] = []
+        const done = (ok:boolean) => resolve({
+            ok,
+            stdout: Buffer.concat(stdout).toString('utf8'),
+            stderr: Buffer.concat(stderr).toString('utf8')
+        })
+
+        let child
+        try {
+            child = spawn(adapter.bin, args, {
+                cwd,
+                stdio: ['ignore', 'pipe', 'pipe']
+            })
+        } catch {
+            // Some failures, such as E2BIG, throw instead of emitting.
+            return done(false)
+        }
+
+        let overflow = false
+        const collect = (chunks:Buffer[]) => {
+            let size = 0
+            return (chunk:Buffer) => {
+                size += chunk.length
+                if (size <= MAX_OUTPUT) {
+                    chunks.push(chunk)
+                } else {
+                    overflow = true
+                    child.kill()
+                }
+            }
+        }
+        child.stdout.on('data', collect(stdout))
+        child.stderr.on('data', collect(stderr))
+        // `close` still follows, and reports the failure.
+        child.on('error', () => {})
+        child.on('close', code => done(code === 0 && !overflow))
     })
-    return {
-        ok: res.status === 0,
-        stdout: res.stdout ?? '',
-        stderr: res.stderr ?? ''
-    }
 }

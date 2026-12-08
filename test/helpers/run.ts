@@ -8,6 +8,7 @@ const root = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 export const REVIEW_BIN = path.join(root, 'dist', 'cli', 'review.js')
+export const RESPOND_BIN = path.join(root, 'dist', 'cli', 'respond.js')
 
 export function tempDir ():string {
     return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'review-')))

@@ -9,10 +9,13 @@ task at hand. See [the glossary](../GLOSSARY.md) for terms.
 | [ADR-002](ADR-002-cli-interface.md) | CLI interface: `review <file> <model> [harness] --effort <level>` (superseded by ADR-008) | 2026-12-05 |
 | [ADR-003](ADR-003-review-through-harness-clis.md) | Run reviews through agent harness CLIs, not provider APIs | 2026-12-05 |
 | [ADR-004](ADR-004-infer-harness-from-model.md) | Infer the harness from the model when it is omitted | 2026-12-05 |
-| [ADR-005](ADR-005-one-review-per-run-numbered-file.md) | One review per run, written to a numbered sibling file (format superseded by ADR-009) | 2026-12-05 |
+| [ADR-005](ADR-005-one-review-per-run-numbered-file.md) | One review per run, written to a numbered sibling file (format superseded by ADR-009, amended by ADR-013 and ADR-014) | 2026-12-05 |
 | [ADR-006](ADR-006-redeye-is-a-dev-tool-only.md) | redeye is a dev tool only, not a runtime library | 2026-12-05 |
 | [ADR-007](ADR-007-expand-model-aliases.md) | Expect full model IDs and expand bare aliases | 2026-12-05 |
 | [ADR-008](ADR-008-cli-model-flag-and-respond.md) | CLI interface: `<file> [harness] -m <model>`, shared by `review` and `respond` (amended by ADR-011) | 2026-12-05 |
-| [ADR-009](ADR-009-json-review-and-response-files.md) | Reviews and responses are single JSON files | 2026-12-05 |
-| [ADR-010](ADR-010-skills-installed-by-init.md) | Skills are installed by `review init`, and finish through `review save` (amended by ADR-011) | 2026-12-05 |
+| [ADR-009](ADR-009-json-review-and-response-files.md) | Reviews and responses are single JSON files (amended by ADR-012, ADR-013 and ADR-014) | 2026-12-05 |
+| [ADR-010](ADR-010-skills-installed-by-init.md) | Skills are installed by `review init`, and finish through `review save` (amended by ADR-011, ADR-012 and ADR-013) | 2026-12-05 |
 | [ADR-011](ADR-011-review-config-file.md) | Project defaults live in a Review Config, `.review.json`, written by `review init` | 2026-12-05 |
+| [ADR-012](ADR-012-code-is-a-target.md) | Code is a Target, inferred from the path | 2026-12-08 |
+| [ADR-013](ADR-013-three-personas-review-code.md) | Code is reviewed by three Personas, all or nothing | 2026-12-08 |
+| [ADR-014](ADR-014-code-review-output-and-digest.md) | Code reviews go to `./.scratch`, and the directory digest skips them | 2026-12-08 |

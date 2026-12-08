@@ -310,12 +310,6 @@ string is passed to `pi` as written, so name the harness explicitly:
 npx review docs/auth.md pi -m tiiny/RadixArk/DaisyRose-27B-Turbo
 ```
 
-The long form of the flag works the same way:
-
-```sh
-npx review docs/auth.md pi --model tiiny/RadixArk/DaisyRose-27B-Turbo
-```
-
 ## Commands
 
 The package installs two binaries, `review` and `respond`. The words
@@ -325,8 +319,7 @@ run the subcommands below instead of reviewing a file.
 ### `npx review`
 
 ```sh
-npx review <file> [harness] [-m <model>] [--effort <level>] [--code]
-    [--spec <file>] [--out <dir>]
+npx review <file> [harness] [-m <model>] [--effort <level>] [--code] [--spec <file>] [--out <dir>]
 ```
 
 Run an adversarial review of a spec or of code. A `.md`, `.markdown` or

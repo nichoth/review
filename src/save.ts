@@ -20,6 +20,48 @@ import {
 
 class SaveError extends Error {}
 
+/**
+ * `review save <file> [harness] -m <model> [--effort <level>]`.
+ * Validates an agent's output and writes it as a numbered file. No
+ * harness is started and nothing is retried.
+ */
+export function save (argv:string[]):string {
+    let args
+    let who
+    try {
+        args = parseCommandArgs(argv)
+        const resolved = resolve(args)
+        who = {
+            model: resolved.model,
+            harness: resolved.harness,
+            effort: resolved.effort
+        }
+    } catch (err) {
+        if (err instanceof UsageError || err instanceof ResolveError) {
+            throw new SaveError(err.message)
+        }
+        throw err
+    }
+    let input:unknown
+    try {
+        input = JSON.parse(readFile(path.resolve(args.file), 'file')
+            .toString('utf8'))
+    } catch (err) {
+        if (err instanceof SaveError) throw err
+        throw new SaveError(`not valid JSON: ${args.file}`)
+    }
+    if (!isObject(input)) throw new SaveError('input must be an object')
+    const hasFindings = 'findings' in input
+    const hasResponses = 'responses' in input
+    if (hasFindings === hasResponses) {
+        throw new SaveError(
+            'input must have exactly one of findings or responses')
+    }
+    return hasFindings ? saveReview(input, who) : saveResponse(input, who)
+}
+
+export { SaveError }
+
 function isObject (v:unknown):v is Record<string, unknown> {
     return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
@@ -87,7 +129,9 @@ function saveResponse (
             `not a valid review file:\n${reviewProblems.join('\n')}`)
     }
     const problems = validateResponseContent(
-        input, review.findings.map(f => f.id))
+        input,
+        review.findings.map(f => f.id)
+    )
     if (problems.length) {
         throw new SaveError(`invalid response:\n${problems.join('\n')}`)
     }
@@ -103,47 +147,6 @@ function saveResponse (
         responses: input['responses'] as ResponseFile['responses']
     }
     const stem = reviewStem(reviewPath)
+
     return writeResponse(stem, render(response), nextResponseNumber(stem))
 }
-
-/**
- * `review save <file> [harness] -m <model> [--effort <level>]`.
- * Validates an agent's output and writes it as a numbered file. No
- * harness is started and nothing is retried.
- */
-export function save (argv:string[]):string {
-    let args
-    let who
-    try {
-        args = parseCommandArgs(argv)
-        const resolved = resolve(args)
-        who = {
-            model: resolved.model,
-            harness: resolved.harness,
-            effort: resolved.effort
-        }
-    } catch (err) {
-        if (err instanceof UsageError || err instanceof ResolveError) {
-            throw new SaveError(err.message)
-        }
-        throw err
-    }
-    let input:unknown
-    try {
-        input = JSON.parse(readFile(path.resolve(args.file), 'file')
-            .toString('utf8'))
-    } catch (err) {
-        if (err instanceof SaveError) throw err
-        throw new SaveError(`not valid JSON: ${args.file}`)
-    }
-    if (!isObject(input)) throw new SaveError('input must be an object')
-    const hasFindings = 'findings' in input
-    const hasResponses = 'responses' in input
-    if (hasFindings === hasResponses) {
-        throw new SaveError(
-            'input must have exactly one of findings or responses')
-    }
-    return hasFindings ? saveReview(input, who) : saveResponse(input, who)
-}
-
-export { SaveError }

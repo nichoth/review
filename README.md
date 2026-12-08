@@ -166,13 +166,13 @@ spec itself is never modified.
 
 ### Review it again
 
-Each run writes a new, numbered review file. Nothing is overwritten.
+Each run writes a new, numbered review file.
 
 ```sh
 npx review docs/auth.md -m claude-opus-5-5  # -> docs/auth.review-1.json
 # ...revise the spec...
 npx review docs/auth.md -m claude-opus-5-5  # -> docs/auth.review-2.json
-npx review docs/auth.md -m gpt-5            # -> docs/auth.review-3.json
+npx review docs/auth.md -m gpt-6.1-terra    # -> docs/auth.review-3.json
 ```
 
 The file name does not say which model wrote the review. That is recorded
@@ -305,7 +305,7 @@ Install the `review` and `respond` skills and write `.review.json`. See
 npx review save <file> [harness] -m <model> [--effort <level>]
 ```
 
-Validate a review or response that an agent wrote itself, then save it as
+Validate a review or response that an agent wrote, then save it as
 the next numbered file. This is what the installed skills call. It does
 not start a harness, does not retry, and does not read `.review.json`, so
 `-m` is required. The `harness` and `--effort` are recorded in the file
@@ -349,17 +349,7 @@ npx respond docs/auth.review-1.json -m claude-opus-5-5
 
 ## Develop
 
-Requires Node 24 or newer.
-
-### Install dependencies
-
-```sh
-npm i
-```
-
 ### Build
-
-Compile `src/` to `dist/` with `tsc`.
 
 ```sh
 npm run build
@@ -415,6 +405,16 @@ npm start -- -m opus
 
 The review is written to `example/spec.review-<n>.json`, which git
 ignores.
+
+### Run the response
+
+```sh
+npm run respond
+```
+
+```sh
+node ./dist/cli/respond.js ./example/spec.review-1.json -m gpt-6.1-terra --effort high
+```
 
 ## Requirements
 

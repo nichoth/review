@@ -17,21 +17,6 @@ const CONTENT = {
     }]
 }
 
-function setup () {
-    const dir = tempDir()
-    fs.writeFileSync(path.join(dir, 'auth.md'), '# Auth\n')
-    const harness = installFakeHarness(dir, 'codex', {
-        outputs: [JSON.stringify(CONTENT)]
-    })
-    const run = (args:string[]) => runBin(
-        REVIEW_BIN, args, { cwd: dir, pathDirs: [harness.dir] })
-    const review = () => JSON.parse(
-        fs.readFileSync(path.join(dir, 'auth.review-1.json'), 'utf8'))
-    return { dir, harness, run, review }
-}
-
-const after = (call:string[], flag:string) => call[call.indexOf(flag) + 1]
-
 test('an OpenAI model ID with no harness runs through codex', () => {
     const { harness, run, review } = setup()
     const res = run(['auth.md', '-m', 'gpt-5'])
@@ -88,3 +73,18 @@ test('no codex on PATH fails without a spawn', () => {
     assert.equal(harness.calls().length, 0)
     assert.ok(!fs.existsSync(path.join(dir, 'auth.review-1.json')))
 })
+
+function setup () {
+    const dir = tempDir()
+    fs.writeFileSync(path.join(dir, 'auth.md'), '# Auth\n')
+    const harness = installFakeHarness(dir, 'codex', {
+        outputs: [JSON.stringify(CONTENT)]
+    })
+    const run = (args:string[]) => runBin(
+        REVIEW_BIN, args, { cwd: dir, pathDirs: [harness.dir] })
+    const review = () => JSON.parse(
+        fs.readFileSync(path.join(dir, 'auth.review-1.json'), 'utf8'))
+    return { dir, harness, run, review }
+}
+
+const after = (call:string[], flag:string) => call[call.indexOf(flag) + 1]

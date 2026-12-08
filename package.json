@@ -1,9 +1,10 @@
 {
-  "name": "@substrate-system/review",
+  "name": "@nichoth/review",
+  "version": "0.0.2",
+  "description": "Automated code review",
   "type": "module",
-  "engines": {
-    "node": ">=24"
-  },
+  "main": "dist/cli/review.js",
+  "types": "./dist/cli/review.d.ts",
   "bin": {
     "review": "dist/cli/review.js",
     "respond": "dist/cli/respond.js"
@@ -12,6 +13,11 @@
     "dist/*",
     "skills/*"
   ],
+  "directories": {
+    "doc": "docs",
+    "example": "example",
+    "test": "test"
+  },
   "scripts": {
     "lint": "eslint \"./**/*.{ts,js}\"",
     "build": "mkdir -p ./dist && rm -rf ./dist/* && tsc --project tsconfig.build.json",
@@ -22,6 +28,9 @@
     "version": "npm run toc && git add README.md",
     "prepublishOnly": "npm run build",
     "toc": "markdown-toc --maxdepth 3 -i README.md"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "^8.8.2"
   },
   "devDependencies": {
     "@substrate-system/redeye": "^0.1.9",
@@ -34,8 +43,21 @@
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.75.0"
   },
-  "dependencies": {
-    "@inquirer/prompts": "^8.8.2"
+  "engines": {
+    "node": ">=24"
   },
-  "version": "0.0.2"
+  "keywords": [
+    "adversarial",
+    "review"
+  ],
+  "homepage": "https://github.com/nichoth/review#readme",
+  "bugs": {
+    "url": "https://github.com/nichoth/review/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nichoth/review.git"
+  },
+  "license": "MIT",
+  "author": "nichoth"
 }

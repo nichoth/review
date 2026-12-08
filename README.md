@@ -6,7 +6,8 @@
 [![license](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](LICENSE)
 
 
-A command line tool for automated code review.
+A command line tool for automated code review. This package includes two
+commands: `review` and `respond`.
 
 This uses harness apps already on your machine. Command `npx review init`
 will prompt you for the harness and models to use, and save settings in
@@ -33,10 +34,10 @@ Command `npx review init` also installs 2 skills: `review` and `respond`.
   * [Model names](#model-names)
   * [Use a `tiiny` device model with `pi`](#use-a-tiiny-device-model-with-pi)
 - [Commands](#commands)
-  * [`review`](#review)
-  * [`review init`](#review-init)
-  * [`review save`](#review-save)
-  * [`respond`](#respond)
+  * [`npx review`](#npx-review)
+  * [`npx review init`](#npx-review-init)
+  * [`npx review save`](#npx-review-save)
+  * [`npx respond`](#npx-respond)
 - [Develop](#develop)
   * [Build](#build)
   * [Test](#test)
@@ -260,7 +261,7 @@ The package installs two binaries, `review` and `respond`. The words
 `init` and `save` are reserved as the first argument to `review`, so they
 run the subcommands below instead of reviewing a file.
 
-### `review`
+### `npx review`
 
 ```sh
 npx review <spec> [harness] [-m <model>] [--effort <level>]
@@ -290,7 +291,7 @@ npx review docs/auth.md -m claude-opus-5-5
 # -> docs/auth.review-1.json
 ```
 
-### `review init`
+### `npx review init`
 
 ```sh
 npx review init [--force] [--yes] [--skills]
@@ -305,7 +306,7 @@ Install the `review` and `respond` skills and write `.review.json`. See
 | `--force`  | Overwrite `.review.json` and refresh the skills.        |
 | `--skills` | Install the skills only. Cannot be combined with `--yes`. |
 
-### `review save`
+### `npx review save`
 
 ```sh
 npx review save <file> [harness] -m <model> [--effort <level>]
@@ -333,7 +334,7 @@ npx review save /tmp/review-content.json -m claude-opus-5-5
 Run it from the repo root, since `spec` and `review` are resolved from
 the current directory.
 
-### `respond`
+### `npx respond`
 
 ```sh
 npx respond <review> [harness] [-m <model>] [--effort <level>]

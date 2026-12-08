@@ -14,17 +14,18 @@ export class UsageError extends Error {}
  */
 export function parseCommandArgs (
     argv:string[], options:{ modelOptional:true }
-):Omit<ParsedArgs, 'model'> & { model:string|undefined }
+):Omit<ParsedArgs, 'model'>&{ model:string|undefined }
 export function parseCommandArgs (argv:string[]):ParsedArgs
 export function parseCommandArgs (
     argv:string[], options?:{ modelOptional:true }
-):Omit<ParsedArgs, 'model'> & { model:string|undefined } {
+):Omit<ParsedArgs, 'model'>&{ model:string|undefined } {
     let parsed
     try {
         parsed = parseArgs({
             args: argv,
             allowPositionals: true,
-            options: { model: { type: 'string', short: 'm' },
+            options: {
+                model: { type: 'string', short: 'm' },
                 effort: { type: 'string' }
             }
         })

@@ -91,9 +91,11 @@ test('a real folder at .claude/skills/review is never replaced', () => {
 
 test('specs named init and save are reviewable as ./init', () => {
     const { dir } = setup()
-    const content = JSON.stringify({ structured_output: {
-        summary: 's', findings: []
-    } })
+    const content = JSON.stringify({
+        structured_output: {
+            summary: 's', findings: []
+        }
+    })
     const harness = installFakeHarness(dir, 'claude', { outputs: [content] })
     for (const name of ['init', 'save']) {
         fs.writeFileSync(path.join(dir, name), '# spec\n')
@@ -121,9 +123,11 @@ test('init --yes writes resolved defaults accepted by review', () => {
     }, null, 4) + '\n')
     assert.match(res.stdout, /created \.review\.json/)
     fs.writeFileSync(path.join(dir, 'spec.md'), '# spec\n')
-    const output = JSON.stringify({ structured_output: {
-        summary: 's', findings: []
-    } })
+    const output = JSON.stringify({
+        structured_output: {
+            summary: 's', findings: []
+        }
+    })
     const harness = installFakeHarness(dir, 'claude', { outputs: [output] })
     const review = runBin(REVIEW_BIN, ['spec.md'], {
         cwd: dir, pathDirs: [harness.dir]

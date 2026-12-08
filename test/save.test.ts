@@ -178,8 +178,10 @@ for (const [name, make] of BAD_RESPONSES) {
         fs.writeFileSync(path.join(dir, 'docs', 'auth.review-1.json'),
             JSON.stringify(reviewFileJson()))
         const before = list()
-        const out = temp({ review: 'docs/auth.review-1.json',
-            responses: make() })
+        const out = temp({
+            review: 'docs/auth.review-1.json',
+            responses: make()
+        })
         const res = run([out, ...MODEL])
         assert.notEqual(res.status, 0)
         assert.deepEqual(list(), before)

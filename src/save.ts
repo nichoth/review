@@ -12,7 +12,6 @@ import {
 import { headCommit, now, sha256 } from './metadata.ts'
 import {
     nextResponseNumber,
-    nextReviewNumber,
     reviewStem,
     specStem,
     writeNumbered,

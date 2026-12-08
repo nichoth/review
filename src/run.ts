@@ -28,7 +28,7 @@ export function runWithRetry<T> (
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
         const prompt = problems.length ?
             `${req.prompt}\nYour previous answer was invalid. Fix these ` +
-                `problems and answer again:\n` +
+                'problems and answer again:\n' +
                 problems.map(p => `- ${p}`).join('\n') + '\n' :
             req.prompt
         const result = runHarness(adapter, { ...req, prompt }, cwd)

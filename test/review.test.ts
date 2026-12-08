@@ -175,8 +175,11 @@ test('uses reviewer settings from the config', () => {
     const { dir, harness, run } = setup()
     fs.mkdirSync(path.join(dir, '.git'))
     fs.writeFileSync(path.join(dir, '.review.json'), JSON.stringify({
-        reviewer: { model: 'claude-sonnet-5-5', harness: 'claude',
-            effort: 'high' }
+        reviewer: {
+            model: 'claude-sonnet-5-5',
+            harness: 'claude',
+            effort: 'high'
+        }
     }))
     const res = run(['docs/auth.md'])
     assert.equal(res.status, 0, res.stderr)
@@ -193,8 +196,11 @@ test('command line effort overrides reviewer effort', () => {
     const { dir, harness, run } = setup()
     fs.mkdirSync(path.join(dir, '.git'))
     fs.writeFileSync(path.join(dir, '.review.json'), JSON.stringify({
-        reviewer: { model: 'claude-sonnet-5-5', harness: 'claude',
-            effort: 'low' }
+        reviewer: {
+            model: 'claude-sonnet-5-5',
+            harness: 'claude',
+            effort: 'low'
+        }
     }))
     const res = run(['docs/auth.md', '--effort', 'high'])
     assert.equal(res.status, 0, res.stderr)

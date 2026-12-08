@@ -16,6 +16,12 @@ Single-context layout. See `docs/agents/domain.md`.
 
 ## Code conventions
 
+* `typescript` is aliased to `@typescript/typescript6` because
+  typescript-eslint needs the TS 6 API (TS 7.0 ships none); TS 7 is
+  installed as `@typescript/native` and still owns the `tsc` binary.
+  Drop the aliases once typescript-eslint supports TS 7.
+* `npm run lint` uses `eslint.config.js`, copied from
+  `template-ts-browser` with only `ignores` changed.
 * TypeScript compiled by `tsc` (v7) to ESM in `dist/`; `tsconfig.json`
   must keep `"types": ["node"]`. Relative imports use `.ts` extensions and
   are rewritten on build.

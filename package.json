@@ -13,21 +13,27 @@
     "skills/*"
   ],
   "scripts": {
+    "lint": "eslint \"./**/*.{ts,js}\"",
     "build": "tsc",
     "start": "npm run build && node ./dist/cli/review.js example/spec.md -m claude-sonnet-5-5",
     "respond": "node ./dist/cli/respond.js ./example/spec.review-1.json -m gpt-6.1-terra",
     "test": "npm run build && node --test test/",
-    "version": "npm run toc && README.md",
+    "preversion": "npm run lint",
+    "version": "npm run toc && git add README.md",
     "toc": "markdown-toc --maxdepth 3 -i README.md"
   },
   "devDependencies": {
     "@substrate-system/redeye": "^0.1.9",
     "@types/node": "^26.6.11",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "eslint": "^10.16.0",
     "markdown-toc": "^1.2.0",
-    "typescript": "^7.0.2"
+    "newneostandard": "^0.14.3",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.75.0"
   },
   "dependencies": {
     "@inquirer/prompts": "^8.8.2"
   },
-  "version": "0.0.1"
+  "version": "0.0.2"
 }

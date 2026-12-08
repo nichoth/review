@@ -53,7 +53,7 @@ Command `npx review init` also installs 2 skills: `review` and `respond`.
 ## Install
 
 ```sh
-npm i -D @substrate-system/review
+npm i -D @nichoth/review
 ```
 
 ## Use

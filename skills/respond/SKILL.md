@@ -1,6 +1,9 @@
 ---
 name: respond
-description: Answer every finding of a review JSON file and save the verdicts as a numbered response JSON file. Use when asked to respond to a review.
+disable-model-invocation: true
+description: >
+   Answer every finding of a review JSON file and save the verdicts as a
+   numbered response JSON file. Use when asked to respond to a review.
 ---
 
 # Respond to a review

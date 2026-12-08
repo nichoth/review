@@ -20,6 +20,7 @@
     "test": "npm run build && node --test test/",
     "preversion": "npm run lint",
     "version": "npm run toc && git add README.md",
+    "prepublishOnly": "npm run build",
     "toc": "markdown-toc --maxdepth 3 -i README.md"
   },
   "devDependencies": {

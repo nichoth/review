@@ -1,6 +1,9 @@
 ---
 name: review
-description: Run an Adversarial Review of a spec file and save the findings as a numbered review JSON file. Use when asked to review a spec.
+disable-model-invocation: true
+description: >
+   Run an Adversarial Review of a spec file and save the findings as a
+   numbered review JSON file. Use when asked to review a spec.
 ---
 
 # Review a spec

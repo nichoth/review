@@ -35,10 +35,14 @@ Command `npx review init` also installs 2 skills: `review` and `respond`.
   * [Model names](#model-names)
   * [Use a `tiiny` device model with `pi`](#use-a-tiiny-device-model-with-pi)
 - [Commands](#commands)
-  * [`npx review`](#npx-review)
   * [`npx review init`](#npx-review-init)
   * [`npx review save`](#npx-review-save)
+  * [`npx review`](#npx-review)
   * [`npx respond`](#npx-respond)
+- [Skills](#skills)
+  * [Install Both Skills](#install-both-skills)
+  * [Review Skill](#review-skill)
+  * [Respond Skill](#respond-skill)
 - [Develop](#develop)
   * [Build](#build)
   * [Test](#test)
@@ -316,6 +320,58 @@ The package installs two binaries, `review` and `respond`. The words
 `init` and `save` are reserved as the first argument to `review`, so they
 run the subcommands below instead of reviewing a file.
 
+
+### `npx review init`
+
+```sh
+npx review init [--force] [--yes] [--skills]
+```
+
+Install the `review` and `respond` skills and write `.review.json`. See
+[`init`](#init) for the details.
+
+| Flag       | Meaning                                                 |
+|------------|---------------------------------------------------------|
+| `--yes`    | Write the default config without prompting.             |
+| `--force`  | Overwrite `.review.json` and refresh the skills.        |
+| `--skills` | Install the skills only. Cannot be combined with `--yes`. |
+
+### `npx review save`
+
+```sh
+npx review save <file> [harness] -m <model> [--effort <level>] [--out <dir>]
+```
+
+Validate a review or response that an agent wrote, then save it as
+the next numbered file. This is what the installed skills call. It does
+not start a harness, does not retry, and does not read `.review.json`, so
+`-m` is required. The `harness` and `--effort` are recorded in the file
+header.
+
+`<file>` is a JSON object with exactly one of `findings` or `responses`.
+
+* With `findings`, it is a review of a spec or of code.
+    - A spec review needs a `spec` field and is written next to the spec
+      as `<spec>.review-<n>.json`.
+    - A code review needs a `code` field, naming a file or a directory,
+      and may have a `spec` field too. Each finding needs a `persona`:
+      `Auditor`, `Adversary` or `Pragmatist`. It is written as
+      `.scratch/<name>.review-<n>.json`.
+    - The `spec` and `code` paths are relative to the current directory.
+      Use `--out <dir>` to write the review into another directory.
+* With `responses`, it is a response. It needs a `review` field, the
+  path to an existing review file, and is written as
+  `<review>.response-<m>.json`. It records the same fields as
+  [`respond`](#npx-respond), and the code or spec that the review names
+  must still exist.
+
+```sh
+npx review save /tmp/review-content.json -m claude-opus-5-5
+```
+
+Run it from the repo root, since `spec`, `code` and `review` are
+resolved from the current directory.
+
 ### `npx review`
 
 ```sh
@@ -366,58 +422,6 @@ npx review docs/auth.md -m claude-opus-5-5
 # -> docs/auth.review-1.json
 ```
 
-### `npx review init`
-
-```sh
-npx review init [--force] [--yes] [--skills]
-```
-
-Install the `review` and `respond` skills and write `.review.json`. See
-[`init`](#init) for the details.
-
-| Flag       | Meaning                                                 |
-|------------|---------------------------------------------------------|
-| `--yes`    | Write the default config without prompting.             |
-| `--force`  | Overwrite `.review.json` and refresh the skills.        |
-| `--skills` | Install the skills only. Cannot be combined with `--yes`. |
-
-### `npx review save`
-
-```sh
-npx review save <file> [harness] -m <model> [--effort <level>]
-    [--out <dir>]
-```
-
-Validate a review or response that an agent wrote, then save it as
-the next numbered file. This is what the installed skills call. It does
-not start a harness, does not retry, and does not read `.review.json`, so
-`-m` is required. The `harness` and `--effort` are recorded in the file
-header.
-
-`<file>` is a JSON object with exactly one of `findings` or `responses`.
-
-* With `findings`, it is a review of a spec or of code.
-    - A spec review needs a `spec` field and is written next to the spec
-      as `<spec>.review-<n>.json`.
-    - A code review needs a `code` field, naming a file or a directory,
-      and may have a `spec` field too. Each finding needs a `persona`:
-      `Auditor`, `Adversary` or `Pragmatist`. It is written as
-      `.scratch/<name>.review-<n>.json`.
-    - The `spec` and `code` paths are relative to the current directory.
-      Use `--out <dir>` to write the review into another directory.
-* With `responses`, it is a response. It needs a `review` field, the
-  path to an existing review file, and is written as
-  `<review>.response-<m>.json`. It records the same fields as
-  [`respond`](#npx-respond), and the code or spec that the review names
-  must still exist.
-
-```sh
-npx review save /tmp/review-content.json -m claude-opus-5-5
-```
-
-Run it from the repo root, since `spec`, `code` and `review` are
-resolved from the current directory.
-
 ### `npx respond`
 
 ```sh
@@ -441,6 +445,33 @@ directory, not the review's.
 ```sh
 npx respond docs/auth.review-1.json -m claude-opus-5-5
 # -> docs/auth.review-1.response-1.json
+```
+
+## Skills
+
+This comes with two skills, [review](./skills/review/SKILL.md) and
+[respond](./skills/respond/SKILL.md). Both have `disable-model-invocation: true`,
+so they will not be triggered unless explicitly called.
+
+Both skills are installed by `npx review init`. You can also use the CLI
+`npx skills add ...` to install either without installing the full package.
+
+### Install Both Skills
+
+```sh
+npx skills add nichoth/review --all
+```
+
+### Review Skill
+
+```sh
+npx skills add nichoth/review --skill review
+```
+
+### Respond Skill
+
+```sh
+npx skills add nichoth/review --skill respond
 ```
 
 ## Develop

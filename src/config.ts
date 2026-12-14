@@ -32,6 +32,24 @@ export function configSettings (
     }
 }
 
+/**
+ * Require a Review Config with a block for each role, for a command that
+ * takes no model of its own.
+ */
+export function requireRoles (config:ReviewConfig|undefined):ReviewConfig {
+    if (!config) {
+        throw new ConfigError('no .review.json found, see: npx review init')
+    }
+    const missing = (['reviewer', 'responder'] as const)
+        .filter(role => !config[role])
+        .map(role => `"${role}"`)
+    if (missing.length) {
+        throw new ConfigError('.review.json is missing ' +
+            `${missing.join(' and ')}, see: npx review init`)
+    }
+    return config
+}
+
 export function loadConfig (start:string):{
     path:string, config:ReviewConfig
 }|undefined {

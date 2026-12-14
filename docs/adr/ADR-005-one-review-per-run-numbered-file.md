@@ -10,6 +10,11 @@ one Review File, though a code review starts the harness three times, once
 per Persona. A code review goes to `./.scratch`, not next to its Target,
 and `--out` can move either kind.
 
+The file naming is superseded by
+[ADR-015](ADR-015-review-directories.md): a run now writes a review directory,
+and a code review is no longer the only kind that starts the harness once
+per Persona.
+
 ## Context
 
 Reviews are meant to accumulate: a spec gets reviewed, revised and reviewed

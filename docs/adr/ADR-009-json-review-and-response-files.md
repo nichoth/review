@@ -21,6 +21,12 @@ describes a spec review. A code review differs:
 - For either kind, `spec` and `code` are paths relative to the Review
   File's directory, which `--out` may set.
 
+The file names, both here and in the note above, are superseded by
+[ADR-015](ADR-015-review-directories.md), as are the Finding ids and
+fields, the name of the failed log and the `review` field of a Response
+File. Single JSON files, validation, retries and never overwriting still
+hold.
+
 ## Context
 
 ADR-005 wrote each review as markdown. `respond` needs to answer each

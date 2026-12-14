@@ -2,8 +2,9 @@ import { test } from 'node:test'
 import * as assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { spawnSync } from 'node:child_process'
 import { installFakeHarness } from './helpers/fake-harness.ts'
+import { envelope, panelOf } from './helpers/answers.ts'
+import { runBinInPty } from './helpers/pty.ts'
 import { REVIEW_BIN, runBin, tempDir } from './helpers/run.ts'
 
 const SKILLS = ['review', 'respond']
@@ -24,10 +25,9 @@ test('init installs both skills and relative links', () => {
     assert.match(res.stdout, /skipped \.review\.json.*not a TTY/)
     for (const name of SKILLS) {
         const installed = path.join(dir, '.agents', 'skills', name)
-        assert.ok(fs.existsSync(path.join(installed, 'SKILL.md')))
         assert.deepEqual(
-            fs.readFileSync(path.join(installed, 'prompt.md')),
-            fs.readFileSync(shipped(name, 'prompt.md')))
+            fs.readFileSync(path.join(installed, 'SKILL.md')),
+            fs.readFileSync(shipped(name, 'SKILL.md')))
         const link = path.join(dir, '.claude', 'skills', name)
         assert.ok(fs.lstatSync(link).isSymbolicLink())
         assert.equal(fs.readlinkSync(link),
@@ -50,13 +50,14 @@ test('init twice changes nothing and lists skipped paths', () => {
 test('a local edit survives init and --force overwrites it', () => {
     const { dir, run } = setup()
     run(['init'])
-    const file = path.join(dir, '.agents', 'skills', 'review', 'prompt.md')
+    const file = path.join(
+        dir, '.agents', 'skills', 'review', 'personas', 'rules.md')
     fs.writeFileSync(file, 'edited')
     run(['init'])
     assert.equal(fs.readFileSync(file, 'utf8'), 'edited')
     assert.equal(run(['init', '--force']).status, 0)
     assert.deepEqual(fs.readFileSync(file),
-        fs.readFileSync(shipped('review', 'prompt.md')))
+        fs.readFileSync(shipped('review', 'personas/rules.md')))
 })
 
 test('--force recreates a missing or wrong link', () => {
@@ -91,12 +92,9 @@ test('a real folder at .claude/skills/review is never replaced', () => {
 
 test('files named init and save are reviewable as ./init', () => {
     const { dir } = setup()
-    const content = JSON.stringify({
-        structured_output: {
-            summary: 's', findings: []
-        }
+    const harness = installFakeHarness(dir, 'claude', {
+        personas: panelOf({}, envelope)
     })
-    const harness = installFakeHarness(dir, 'claude', { outputs: [content] })
     for (const name of ['init', 'save']) {
         fs.writeFileSync(path.join(dir, name), '#!/bin/sh\n')
         const res = runBin(REVIEW_BIN,
@@ -104,8 +102,8 @@ test('files named init and save are reviewable as ./init', () => {
             { cwd: dir, pathDirs: [harness.dir] })
         assert.equal(res.status, 0, res.stderr)
         // No extension, so these are Code and go to `.scratch`.
-        assert.ok(fs.existsSync(
-            path.join(dir, '.scratch', `${name}.review-1.json`)))
+        assert.ok(fs.existsSync(path.join(
+            dir, '.scratch', name, 'review_01', 'review.json')))
     }
 })
 
@@ -125,12 +123,9 @@ test('init --yes writes resolved defaults accepted by review', () => {
     }, null, 4) + '\n')
     assert.match(res.stdout, /created \.review\.json/)
     fs.writeFileSync(path.join(dir, 'spec.md'), '# spec\n')
-    const output = JSON.stringify({
-        structured_output: {
-            summary: 's', findings: []
-        }
+    const harness = installFakeHarness(dir, 'claude', {
+        personas: panelOf({}, envelope)
     })
-    const harness = installFakeHarness(dir, 'claude', { outputs: [output] })
     const review = runBin(REVIEW_BIN, ['spec.md'], {
         cwd: dir, pathDirs: [harness.dir]
     })
@@ -190,54 +185,40 @@ test('init rejects unknown flags before writing anything', () => {
     assert.deepEqual(fs.readdirSync(dir), [])
 })
 
-test('init preserves a config created while prompting', () => {
+test('init preserves a config created while prompting', async () => {
     const { dir } = setup()
-    const script = `
-import os, pty, select, subprocess, sys, time
-master, slave = pty.openpty()
-proc = subprocess.Popen([sys.argv[1], sys.argv[2], 'init'],
-    cwd=sys.argv[3], stdin=slave, stdout=slave, stderr=slave)
-os.close(slave)
-output = b''
-answered = 0
-names = [b'reviewer model', b'reviewer harness', b'reviewer effort',
-         b'responder model', b'responder harness', b'responder effort']
-deadline = time.monotonic() + 15
-while proc.poll() is None and time.monotonic() < deadline:
-    ready, _, _ = select.select([master], [], [], 0.1)
-    if not ready:
-        continue
-    try:
-        output += os.read(master, 65536)
-    except OSError:
-        break
-    if answered < len(names) and names[answered] in output:
-        if answered == 0:
-            with open(os.path.join(sys.argv[3], '.review.json'), 'w') as f:
-                f.write('created by another process\\n')
-        os.write(master, b'\\n')
-        answered += 1
-if proc.poll() is None:
-    proc.kill()
-    proc.wait()
-    sys.exit('interactive init timed out')
-print(output.decode(errors='replace'))
-sys.exit(proc.returncode)
-`
-    const res = spawnSync('python3',
-        ['-c', script, process.execPath, REVIEW_BIN, dir], {
-            encoding: 'utf8', timeout: 20000
-        })
-    assert.equal(res.status, 0, res.stderr + res.stdout)
-    assert.equal(fs.readFileSync(path.join(dir, '.review.json'), 'utf8'),
+    const file = path.join(dir, '.review.json')
+    const names = ['reviewer model', 'reviewer harness', 'reviewer effort',
+        'responder model', 'responder harness', 'responder effort']
+    let answered = 0
+    const res = await runBinInPty(REVIEW_BIN, ['init'], {
+        cwd: dir,
+        onOutput: (output, send) => {
+            const name = names[answered]
+            if (name === undefined || !output.includes(name)) return
+            if (answered === 0) {
+                fs.writeFileSync(file, 'created by another process\n')
+            }
+            send('\n')
+            answered++
+        }
+    })
+    assert.equal(res.status, 0, res.error + res.output)
+    assert.equal(fs.readFileSync(file, 'utf8'),
         'created by another process\n')
-    assert.match(res.stdout, /skipped \.review\.json/)
+    assert.match(res.output, /skipped \.review\.json/)
 })
 
 test('init installs the Persona prompts with the review skill', () => {
     const { dir, run } = setup()
     assert.equal(run(['init']).status, 0)
-    const files = ['auditor', 'adversary', 'pragmatist', 'rules', 'NOTICE']
+    const names = ['auditor', 'adversary', 'pragmatist']
+    const files = [
+        'rules',
+        path.join('code', 'NOTICE'),
+        ...['code', 'spec'].flatMap(
+            kind => names.map(name => path.join(kind, name)))
+    ]
     for (const file of files) {
         const rel = path.join('personas', `${file}.md`)
         assert.deepEqual(

@@ -1,84 +1,135 @@
 import * as fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { HarnessAdapter, HarnessRequest } from './harness/index.ts'
+import type { ProgressDisplay } from './progress.ts'
 import { runWithRetry, type AttemptResult } from './run.ts'
 import {
     PERSONAS,
-    validateReviewContent,
+    validatePersonaAnswer,
     type Persona,
+    type PersonaAnswer,
+    type PersonaVerdict,
     type ReviewContent
 } from './schema.ts'
 
 const PROMPT_DIR = fileURLToPath(
     new URL('../skills/review/personas/', import.meta.url))
 
+// Which prompt set a Persona gets.
+export type TargetKind = 'code'|'spec'
+
 function readPrompt (name:string):string {
     return fs.readFileSync(`${PROMPT_DIR}${name}.md`, 'utf8')
 }
 
-function validate (content:unknown) {
-    const problems = validateReviewContent(content)
-    return problems.length ?
-        { problems } :
-        { value: content as ReviewContent }
+// How a Persona is named in the Progress Display, summaries and errors.
+const LABELS:Record<Persona, string> = {
+    auditor: 'Auditor',
+    adversary: 'Adversary',
+    pragmatist: 'Pragmatist'
+}
+
+const ID_PREFIXES:Record<Persona, string> = {
+    auditor: 'AUD',
+    adversary: 'ADV',
+    pragmatist: 'PRA'
 }
 
 /**
- * Join the Persona reviews into one: Findings in Persona order with
- * fresh ids, and one summary labelled by Persona.
+ * Give a Persona's findings their ids, in the order it listed them. Only
+ * the fields a Persona writes are kept, so an id of its own is dropped.
  */
-function merge (
-    reviews:{ persona:Persona, content:ReviewContent }[]
-):ReviewContent {
-    const findings = reviews
-        .flatMap(({ persona, content }) =>
-            content.findings.map(f => ({ ...f, persona })))
-        .map((f, i) => ({ ...f, id: `F-${String(i + 1).padStart(3, '0')}` }))
-    const summary = reviews
-        .map(r => `${r.persona}: ${r.content.summary}`)
-        .join('\n\n')
-    return { summary, findings }
+export function numbered ({ persona, findings }:PersonaAnswer) {
+    return findings.map((f, i) => ({
+        id: `${ID_PREFIXES[persona]}-${String(i + 1).padStart(3, '0')}`,
+        severity: f.severity,
+        file: f.file,
+        line: f.line,
+        title: f.title,
+        detail: f.detail,
+        fix: f.fix,
+        evidence: f.evidence
+    }))
 }
 
 /**
- * Review code once per Persona, concurrently, and merge the answers.
- * Fails when any Persona fails, so a review never holds a partial panel.
+ * Join the Persona answers, given in Persona order, into one: a verdict
+ * each, one summary labelled by Persona, and all the findings.
+ */
+export function merge (answers:PersonaAnswer[]):ReviewContent {
+    const verdicts = Object.fromEntries(
+        answers.map(a => [a.persona, a.verdict])
+    ) as Record<Persona, PersonaVerdict>
+    const summary = answers
+        .map(a => `${LABELS[a.persona]}: ${a.summary}`)
+        .join('\n\n')
+    const findings = answers.flatMap(a =>
+        numbered(a).map(f => ({ ...f, persona: a.persona })))
+    return { verdicts, summary, findings }
+}
+
+export interface PersonaRun {
+    persona:Persona;
+    result:AttemptResult<PersonaAnswer>;
+}
+
+/**
+ * Review a Target once per Persona, concurrently. Returns how each run
+ * ended, in Persona order. Each Persona reports to its own row of
+ * `progress`, and `onRun` hears of its run as soon as it ends, without
+ * waiting for the others.
  */
 export async function runPanel (
     adapter:HarnessAdapter,
     req:Omit<HarnessRequest, 'prompt'>,
-    codePath:string,
+    kind:TargetKind,
+    targetPath:string,
     cwd:string,
+    progress:ProgressDisplay,
+    onRun:(run:PersonaRun) => void,
     specPath?:string
-):Promise<AttemptResult<ReviewContent>> {
+):Promise<PersonaRun[]> {
     const rules = readPrompt('rules')
-    const targets = `Target: ${codePath}\n` +
+    const targets = `Target: ${targetPath}\n` +
         (specPath ? `Spec: ${specPath}\n` : '')
-    const runs = await Promise.all(PERSONAS.map(async persona => {
-        const prompt = `${readPrompt(persona.toLowerCase())}\n${rules}\n` +
-            targets
-        const result = await runWithRetry<ReviewContent>(
-            adapter, { ...req, prompt }, cwd, validate)
+    return Promise.all(PERSONAS.map(async persona => {
+        const lane = readPrompt(`${kind}/${persona}`)
+        const prompt = `${lane}\n${rules}\n${targets}`
+        const result = await runWithRetry<PersonaAnswer>(
+            adapter, { ...req, prompt }, cwd, content => {
+                const problems = validatePersonaAnswer(content, persona)
+                return problems.length ?
+                    { problems } :
+                    { value: content as PersonaAnswer }
+            },
+            progress.reporter(LABELS[persona]))
+        onRun({ persona, result })
         return { persona, result }
     }))
+}
 
-    const reviews:{ persona:Persona, content:ReviewContent }[] = []
+export type Panel =
+    { ok:true, answers:PersonaAnswer[] }|
+    // `invalid` lists the Personas whose final answer failed validation.
+    { ok:false, error:string, invalid:Persona[] }
+
+/**
+ * The answers of a panel, when every Persona gave one, or else what went
+ * wrong with each that did not.
+ */
+export function collect (runs:PersonaRun[]):Panel {
+    const answers:PersonaAnswer[] = []
     const errors:string[] = []
-    let raw = ''
-    let validation = false
+    const invalid:Persona[] = []
     for (const { persona, result } of runs) {
         if (result.ok) {
-            reviews.push({ persona, content: result.value })
+            answers.push(result.value)
             continue
         }
-        errors.push(`${persona}: ${result.error}`)
-        if (result.validation) {
-            validation = true
-            raw += `--- ${persona} ---\n${result.raw}\n`
-        }
+        errors.push(`${LABELS[persona]}: ${result.error}`)
+        if (result.validation) invalid.push(persona)
     }
-    if (errors.length) {
-        return { ok: false, error: errors.join('\n'), raw, validation }
-    }
-    return { ok: true, value: merge(reviews) }
+    return errors.length ?
+        { ok: false, error: errors.join('\n'), invalid } :
+        { ok: true, answers }
 }

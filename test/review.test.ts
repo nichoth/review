@@ -4,31 +4,59 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { installFakeHarness } from './helpers/fake-harness.ts'
+import {
+    installFakeHarness,
+    type FakeHarnessOptions,
+    type Persona
+} from './helpers/fake-harness.ts'
+import {
+    afterDisplay,
+    CURSOR_HIDE,
+    runBinInPty
+} from './helpers/pty.ts'
+import { streamJson } from './helpers/stream-json.ts'
+import { answerOf, envelope, found } from './helpers/answers.ts'
 import { REVIEW_BIN, runBin, tempDir } from './helpers/run.ts'
 
-const CONTENT = {
-    summary: 'The spec is thin.',
-    findings: [{
-        id: 'F-001',
-        title: 'No error handling',
-        severity: 'high',
-        description: 'Failure paths are not described.',
-        evidence: ['auth.md:3'],
-        recommendation: 'Describe failures.'
-    }]
-}
+const FINDING = found({
+    severity: 'critical',
+    file: 'auth.md',
+    line: 3,
+    title: 'No error handling',
+    detail: 'Failure paths are not described.',
+    fix: 'Describe failures.',
+    evidence: ['auth.md:3']
+})
+const CONTENT = { summary: 'The spec is thin.', findings: [FINDING] }
 
-// What `claude -p --output-format json` prints.
-const CLAUDE_OUTPUT = JSON.stringify({ structured_output: CONTENT })
+const NAMES = ['auditor', 'adversary', 'pragmatist'] as const
+const VERDICTS = ['conditional', 'approve', 'reject']
+const LABELS = ['Auditor', 'Adversary', 'Pragmatist']
+const PREFIXES = ['AUD', 'ADV', 'PRA']
 
-function setup (opts?:{ outputs?:string[] }) {
+// Each Persona answers `CONTENT` under its own name and verdict.
+const answers = (wrap:(content:object) => string) => Object.fromEntries(
+    NAMES.map((name, i) => [name, [wrap(
+        answerOf(name, { ...CONTENT, verdict: VERDICTS[i] }))]])
+) as Record<Persona, string[]>
+
+// A single envelope, which is a stream of one line.
+const GOOD = answers(envelope)
+
+// What the three answers merge to.
+const SUMMARY = LABELS
+    .map(name => `${name}: ${CONTENT.summary}`)
+    .join('\n\n')
+const FINDINGS = NAMES.map((persona, i) => (
+    { id: `${PREFIXES[i]}-001`, ...FINDING, persona }))
+function setup (opts?:FakeHarnessOptions) {
     const dir = tempDir()
     fs.mkdirSync(path.join(dir, 'docs'))
     const spec = path.join(dir, 'docs', 'auth.md')
     fs.writeFileSync(spec, '# Auth\n\nSome spec text.\n')
     const harness = installFakeHarness(dir, 'claude', {
-        outputs: opts?.outputs ?? [CLAUDE_OUTPUT]
+        ...opts,
+        personas: opts?.personas ?? GOOD
     })
     const run = (args:string[]) => runBin(REVIEW_BIN, args, {
         cwd: dir,
@@ -39,21 +67,79 @@ function setup (opts?:{ outputs?:string[] }) {
 
 const ARGS = ['docs/auth.md', 'claude', '-m', 'claude-opus-5-5']
 
-test('writes a Review File next to the spec', () => {
+test('writes a review directory in a folder beside the spec', () => {
+    const { dir, run } = setup()
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    assert.deepEqual(
+        fs.readdirSync(path.join(dir, 'docs')).sort(), ['auth', 'auth.md'])
+    assert.deepEqual(
+        fs.readdirSync(path.join(dir, 'docs', 'auth')), ['review_01'])
+    assert.deepEqual(
+        fs.readdirSync(reviewDir(dir, 1)).sort(), PANEL_FILES)
+})
+
+test('each Persona file holds its answer and the run settings', () => {
+    const { dir, run } = setup()
+    const res = run([...ARGS, '--effort', 'high'])
+    assert.equal(res.status, 0, res.stderr)
+    const review = readJson(reviewFile(dir, 1))
+    NAMES.forEach((persona, i) => {
+        const file = readJson(path.join(reviewDir(dir, 1), `${persona}.json`))
+        assert.deepEqual(Object.keys(file), [
+            'persona', 'model', 'harness', 'effort', 'commit', 'createdAt',
+            'verdict', 'summary', 'findings'
+        ])
+        const { findings, ...rest } = file
+        assert.deepEqual(rest, {
+            persona,
+            model: 'claude-opus-5-5',
+            harness: 'claude',
+            effort: 'high',
+            commit: review.commit,
+            createdAt: review.createdAt,
+            verdict: VERDICTS[i],
+            summary: CONTENT.summary
+        })
+        // The same finding in both places; the Review File names whose.
+        assert.deepEqual(
+            findings.map((found:object) => ({ ...found, persona })),
+            review.findings.filter(
+                (found:{ persona:string }) => found.persona === persona))
+        assert.equal(findings.length, 1)
+    })
+})
+
+test('writes the merged Review File', () => {
     const { dir, run } = setup()
     const res = run(ARGS)
     assert.equal(res.status, 0, res.stderr)
 
-    const file = path.join(dir, 'docs', 'auth.review-1.json')
-    const review = JSON.parse(fs.readFileSync(file, 'utf8'))
-    assert.equal(review.summary, CONTENT.summary)
-    assert.deepEqual(review.findings, CONTENT.findings)
+    const review = readJson(reviewFile(dir, 1))
+    assert.deepEqual(review.verdicts, {
+        auditor: 'conditional',
+        adversary: 'approve',
+        pragmatist: 'reject'
+    })
+    assert.ok(!('verdict' in review))
+    assert.equal(review.summary, SUMMARY)
+    assert.deepEqual(review.findings, FINDINGS)
+    // The id is the first field of a finding.
+    assert.equal(Object.keys(review.findings[0])[0], 'id')
 })
 
+const reviewDir = (dir:string, n:number) =>
+    path.join(dir, 'docs', 'auth', `review_0${n}`)
 const reviewFile = (dir:string, n:number) =>
-    path.join(dir, 'docs', `auth.review-${n}.json`)
+    path.join(reviewDir(dir, n), 'review.json')
 
-test('a second run writes review-2 and leaves review-1 alone', () => {
+const readJson = (file:string) => JSON.parse(fs.readFileSync(file, 'utf8'))
+
+const PANEL_FILES = [
+    'adversary.json', 'auditor.json', 'pragmatist.json', 'review.json'
+]
+
+test('a second run writes review_02 and leaves review_01 alone', () => {
     const { dir, run } = setup()
     assert.equal(run(ARGS).status, 0)
     const first = fs.readFileSync(reviewFile(dir, 1), 'utf8')
@@ -62,36 +148,71 @@ test('a second run writes review-2 and leaves review-1 alone', () => {
     assert.equal(fs.readFileSync(reviewFile(dir, 1), 'utf8'), first)
 })
 
+// The Target folder of the spec, with these entries already made.
+function targetFolder (dir:string, ...names:string[]):string {
+    const folder = path.join(dir, 'docs', 'auth')
+    for (const name of names) {
+        fs.mkdirSync(path.join(folder, name), { recursive: true })
+    }
+    return folder
+}
+
 test('numbers after the highest existing review', () => {
     const { dir, run } = setup()
-    fs.writeFileSync(reviewFile(dir, 1), 'one')
-    fs.writeFileSync(reviewFile(dir, 3), 'three')
-    assert.equal(run(ARGS).status, 0)
-    assert.ok(fs.existsSync(reviewFile(dir, 4)))
-    assert.equal(fs.readFileSync(reviewFile(dir, 1), 'utf8'), 'one')
-    assert.equal(fs.readFileSync(reviewFile(dir, 3), 'utf8'), 'three')
+    const folder = targetFolder(dir, 'review_01', 'review_03')
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    assert.deepEqual(fs.readdirSync(folder).sort(),
+        ['review_01', 'review_03', 'review_04'])
+    assert.deepEqual(fs.readdirSync(path.join(folder, 'review_03')), [])
 })
 
-test('a file that appears mid-run is not overwritten', () => {
-    // The harness creates review-1 while it runs, after numbering
-    // would already have picked 1.
-    const { dir, spec, harness, run } = setup()
-    const target = reviewFile(dir, 1)
-    fs.writeFileSync(path.join(harness.dir, 'claude'), `#!${process.execPath}
-require('node:fs').writeFileSync(${JSON.stringify(target)}, 'raced')
-process.stdout.write(${JSON.stringify(CLAUDE_OUTPUT)})
-`, { mode: 0o755 })
-    assert.equal(run(ARGS).status, 0)
-    assert.equal(fs.readFileSync(target, 'utf8'), 'raced')
+test('a Review Number past 99 is written in full', () => {
+    const { dir, run } = setup()
+    targetFolder(dir, 'review_99')
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    assert.equal(res.stdout.trim(), path.join('docs', 'auth', 'review_100'))
+})
+
+test('a name that is taken moves on to the next number', () => {
+    const { dir, run } = setup()
+    const folder = targetFolder(dir)
+    fs.mkdirSync(folder)
+    // Not a directory, so it does not count, but the name is not free.
+    fs.writeFileSync(path.join(folder, 'review_01'), 'mine')
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
     assert.ok(fs.existsSync(reviewFile(dir, 2)))
-    assert.ok(fs.existsSync(spec))
+    assert.equal(
+        fs.readFileSync(path.join(folder, 'review_01'), 'utf8'), 'mine')
+})
+
+test('a directory that appears mid-run is not written into', () => {
+    // The harness creates review_02 while it runs, and fails unless the
+    // directory of its own run is there already.
+    const { dir, harness, run } = setup()
+    const own = reviewDir(dir, 1)
+    const raced = reviewDir(dir, 2)
+    fs.writeFileSync(path.join(harness.dir, 'claude'), `#!${process.execPath}
+const fs = require('node:fs')
+if (!fs.existsSync(${JSON.stringify(own)})) process.exit(96)
+fs.mkdirSync(${JSON.stringify(raced)}, { recursive: true })
+const name = process.argv.join('\\n').match(/^# Persona: (\\w+)$/m)[1]
+process.stdout.write(${JSON.stringify(GOOD)}[name.toLowerCase()][0])
+`, { mode: 0o755 })
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    assert.deepEqual(fs.readdirSync(raced), [])
+    assert.deepEqual(fs.readdirSync(own).sort(), PANEL_FILES)
 })
 
 test('records metadata outside a git repo', () => {
     const { dir, spec, run } = setup()
     assert.equal(run(ARGS).status, 0)
     const review = JSON.parse(fs.readFileSync(reviewFile(dir, 1), 'utf8'))
-    assert.equal(review.spec, 'auth.md')
+    assert.equal(review.spec, '../../auth.md')
+    assert.equal(path.resolve(reviewDir(dir, 1), review.spec), spec)
     assert.equal(
         review.specSha256,
         createHash('sha256').update(fs.readFileSync(spec)).digest('hex'))
@@ -126,6 +247,71 @@ test('passes model, a read-only mode and the schema to the harness', () => {
     assert.equal(call[call.indexOf('--permission-mode') + 1], 'plan')
     const schema = JSON.parse(call[call.indexOf('--json-schema') + 1]!)
     assert.ok(schema.properties.findings)
+})
+
+test('asks claude for a stream of events', () => {
+    const { harness, run } = setup()
+    assert.equal(run(ARGS).status, 0)
+    const [call] = harness.calls()
+    assert.ok(call)
+    assert.equal(call[call.indexOf('--output-format') + 1], 'stream-json')
+    assert.ok(call.includes('--verbose'))
+    assert.ok(!call.includes('json'))
+})
+
+test('a spec review runs the three Personas at once', () => {
+    // Fails unless all three runs are in flight together.
+    const { harness, run } = setup({ waitFor: 3 })
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    const told = harness.calls()
+        .map(c => c[c.indexOf('-p') + 1]!.split('\n')
+            .find(line => line.startsWith('# Persona: ')))
+    assert.deepEqual(told.sort(), [
+        '# Persona: Adversary',
+        '# Persona: Auditor',
+        '# Persona: Pragmatist'
+    ])
+})
+
+test('each Persona of a spec review starts beside the Spec', () => {
+    const { dir, harness, run } = setup()
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    const docs = path.join(dir, 'docs')
+    assert.deepEqual(harness.cwds(), [docs, docs, docs])
+})
+
+test('numbers findings per Persona, in the order it listed them', () => {
+    const answer = (name:string, ...titles:string[]) => [envelope(
+        answerOf(name, {
+            summary: `${titles[0]}-summary`,
+            // An id the model writes is dropped.
+            findings: titles.map(title => found({ title, id: 'F-042' }))
+        }))]
+    const { dir, run } = setup({
+        personas: {
+            auditor: answer('auditor', 'a1', 'a2'),
+            adversary: answer('adversary', 'b1'),
+            pragmatist: answer('pragmatist', 'c1', 'c2')
+        }
+    })
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    const { findings, summary } = JSON.parse(
+        fs.readFileSync(reviewFile(dir, 1), 'utf8'))
+    assert.deepEqual(
+        findings.map((f:{ id:string, title:string, persona:string }) =>
+            [f.id, f.title, f.persona]),
+        [
+            ['AUD-001', 'a1', 'auditor'],
+            ['AUD-002', 'a2', 'auditor'],
+            ['ADV-001', 'b1', 'adversary'],
+            ['PRA-001', 'c1', 'pragmatist'],
+            ['PRA-002', 'c2', 'pragmatist']
+        ])
+    assert.match(summary, new RegExp('Auditor.*a1-summary.*' +
+        'Adversary.*b1-summary.*Pragmatist.*c1-summary', 's'))
 })
 
 test('does not change the spec', () => {
@@ -163,12 +349,35 @@ test('fails when claude is not on PATH', () => {
     assert.equal(fs.readdirSync(path.join(dir, 'docs')).length, 1)
 })
 
-test('invalid output exits non-zero and writes no review', () => {
-    const bad = JSON.stringify({ structured_output: { summary: 'x' } })
-    const { dir, run } = setup({ outputs: [bad] })
+test('harnesses that all exit non-zero leave no directory', () => {
+    const { dir, harness, run } = setup({ exitCode: 1 })
     const res = run(ARGS)
     assert.notEqual(res.status, 0)
-    assert.ok(!fs.existsSync(reviewFile(dir, 1)))
+    assert.equal(harness.calls().length, 3)
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'docs')), ['auth.md'])
+})
+
+test('a failed run keeps a Target folder that holds other files', () => {
+    const { dir, run } = setup({ exitCode: 1 })
+    const folder = targetFolder(dir)
+    fs.mkdirSync(folder)
+    fs.writeFileSync(path.join(folder, 'notes.md'), 'mine')
+    assert.notEqual(run(ARGS).status, 0)
+    assert.deepEqual(fs.readdirSync(folder), ['notes.md'])
+})
+
+test('invalid output exits non-zero and writes no review', () => {
+    const bad = JSON.stringify({ structured_output: { summary: 'x' } })
+    const { dir, run } = setup({
+        personas: { auditor: [bad], adversary: [bad], pragmatist: [bad] }
+    })
+    const res = run(ARGS)
+    assert.notEqual(res.status, 0)
+    assert.deepEqual(fs.readdirSync(reviewDir(dir, 1)).sort(), [
+        'adversary.failed.log',
+        'auditor.failed.log',
+        'pragmatist.failed.log'
+    ])
 })
 
 test('uses reviewer settings from the config', () => {
@@ -215,7 +424,7 @@ test('command line effort overrides reviewer effort', () => {
 test('positional harness overrides the configured harness', () => {
     const { dir } = setup()
     const pi = installFakeHarness(dir, 'pi', {
-        outputs: [JSON.stringify(CONTENT)]
+        personas: answers(content => JSON.stringify(content))
     })
     fs.mkdirSync(path.join(dir, '.git'))
     fs.writeFileSync(path.join(dir, '.review.json'), JSON.stringify({
@@ -400,7 +609,7 @@ test('null and absent configured effort use the harness default', () => {
         }))
         const res = run(['docs/auth.md'])
         assert.equal(res.status, 0, res.stderr)
-        assert.equal(harness.calls().length, 1)
+        assert.equal(harness.calls().length, 3)
         assert.ok(!harness.calls()[0]!.includes('--effort'))
         const review = JSON.parse(fs.readFileSync(reviewFile(dir, 1), 'utf8'))
         assert.equal(review.effort, null)
@@ -419,19 +628,95 @@ test('--out writes the spec review there, with a relative spec', () => {
     const { dir, harness, run } = setup()
     const res = run([...ARGS, '--out', 'reviews'])
     assert.equal(res.status, 0, res.stderr)
-    const review = JSON.parse(fs.readFileSync(
-        path.join(dir, 'reviews', 'auth.review-1.json'), 'utf8'))
-    assert.equal(review.spec, '../docs/auth.md')
+    const review = readJson(
+        path.join(dir, 'reviews', 'auth', 'review_01', 'review.json'))
+    assert.equal(review.spec, '../../../docs/auth.md')
     assert.deepEqual(fs.readdirSync(path.join(dir, 'docs')), ['auth.md'])
-    assert.deepEqual(harness.cwds(), [path.join(dir, 'docs')])
+    const docs = path.join(dir, 'docs')
+    assert.deepEqual(harness.cwds(), [docs, docs, docs])
 })
 
 test('numbers a spec review by what is in --out', () => {
     const { dir, run } = setup()
-    fs.mkdirSync(path.join(dir, 'reviews'))
-    fs.writeFileSync(path.join(dir, 'reviews', 'auth.review-3.json'), '')
-    fs.writeFileSync(reviewFile(dir, 7), '')
+    const out = path.join(dir, 'reviews', 'auth')
+    fs.mkdirSync(path.join(out, 'review_03'), { recursive: true })
+    targetFolder(dir, 'review_07')
     assert.equal(run([...ARGS, '--out', 'reviews']).status, 0)
-    assert.ok(fs.existsSync(
-        path.join(dir, 'reviews', 'auth.review-4.json')))
+    assert.ok(fs.existsSync(path.join(out, 'review_04', 'review.json')))
+})
+
+test('on a terminal, a spec review draws progress and writes', async () => {
+    const { dir, harness } = setup()
+    const res = await runBinInPty(REVIEW_BIN, ARGS, {
+        cwd: dir, pathDirs: [harness.dir]
+    })
+    assert.equal(res.status, 0, res.error + res.output)
+    assert.ok(fs.existsSync(reviewFile(dir, 1)))
+    // Something was drawn, and it carried the model through.
+    assert.ok(res.output.includes(CURSOR_HIDE))
+    assert.ok(res.output.includes('claude-opus-5-5'))
+})
+
+const reviewInPty = ({ dir, harness }:ReturnType<typeof setup>) =>
+    runBinInPty(REVIEW_BIN, ARGS, { cwd: dir, pathDirs: [harness.dir] })
+
+test('the cursor is back before a spec review prints', async () => {
+    const res = await reviewInPty(setup())
+    assert.equal(res.status, 0, res.error + res.output)
+    assert.ok(afterDisplay(res.output)
+        .includes(path.join('docs', 'auth', 'review_01')))
+})
+
+test('on a terminal, a failed spec review keeps its error', async () => {
+    const res = await reviewInPty(
+        setup({ exitCode: 1, stderr: 'zebra-7731' }))
+    assert.equal(res.status, 1, res.error + res.output)
+    assert.ok(afterDisplay(res.output).includes('zebra-7731'))
+})
+
+test('off a terminal, a spec review prints only the path', () => {
+    const { run } = setup()
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    assert.equal(res.stdout, `${path.join('docs', 'auth', 'review_01')}\n`)
+    assert.ok(!res.stderr.includes('\x1b'))
+})
+
+test('reads the review from a stream of events', () => {
+    const { dir, run } = setup({ personas: answers(streamJson) })
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    assert.equal(res.stdout.trim(), path.join('docs', 'auth', 'review_01'))
+    const review = JSON.parse(fs.readFileSync(reviewFile(dir, 1), 'utf8'))
+    assert.equal(review.summary, SUMMARY)
+    assert.deepEqual(review.findings, FINDINGS)
+})
+
+test('skips a line in the stream that is not JSON', () => {
+    const noise = 'Warning: not an event {'
+    // Before the answer and after it.
+    const stdout = (content:object) =>
+        streamJson(content, [noise]) + noise + '\n'
+    const { dir, run } = setup({ personas: answers(stdout) })
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    const review = JSON.parse(fs.readFileSync(reviewFile(dir, 1), 'utf8'))
+    assert.deepEqual(review.findings, FINDINGS)
+})
+
+test('on a terminal, a long path keeps the run settings', async () => {
+    const { dir, harness } = setup()
+    const nested = path.join('docs', 'features', 'authentication-and-sessions')
+    const spec = path.join(nested, 'session-manager-lifecycle.md')
+    fs.mkdirSync(path.join(dir, nested), { recursive: true })
+    fs.writeFileSync(path.join(dir, spec), '# Sessions\n')
+    const res = await runBinInPty(
+        REVIEW_BIN,
+        [spec, 'claude', '-m', 'claude-quokka-4417', '--effort', 'high'],
+        { cwd: dir, pathDirs: [harness.dir] })
+    assert.equal(res.status, 0, res.error + res.output)
+    // The last paint is the record that stays on screen.
+    const record = res.output.slice(res.output.lastIndexOf('\x1b[0J'))
+    assert.ok(record.includes('claude-quokka-4417'), record)
+    assert.ok(record.includes('high'), record)
 })

@@ -1,0 +1,131 @@
+{
+    "spec": "spec.md",
+    "review": "spec.review-1.json",
+    "model": "gpt-6.1-terra",
+    "harness": "codex",
+    "effort": null,
+    "commit": "e5c549854815f36b107afb333adb5bba69ad0736",
+    "createdAt": "2026-12-07T23:00:37.271Z",
+    "specChanged": false,
+    "responses": [
+        {
+            "id": "F-001",
+            "verdict": "partly-confirmed",
+            "reasoning": "The spec explicitly logs request bodies, so confirm requests expose both the password and token to anyone with access to those logs. It does not specify access-log behavior, so query-string capture cannot be established from the spec.",
+            "evidence": [
+                "spec.md:65",
+                "spec.md:78",
+                "spec.md:21"
+            ],
+            "action": "Require allowlisted logging that excludes passwords and tokens, including redaction of the token query parameter, and specify retention and a test for secret leakage."
+        },
+        {
+            "id": "F-002",
+            "verdict": "partly-confirmed",
+            "reasoning": "The spec does not require a token to be consumed after use or define concurrent confirmation behavior. It explicitly preserves earlier tokens when a new reset is requested, but does not say whether they remain valid after a password change. Reuse is therefore a material unspecified risk, rather than a proven outcome.",
+            "evidence": [
+                "spec.md:25",
+                "spec.md:33",
+                "spec.md:34",
+                "spec.md:74"
+            ],
+            "action": "Define atomic single-use consumption, concurrent confirmation behavior, and whether other outstanding tokens are invalidated after password or email changes. Specify the response for a used token."
+        },
+        {
+            "id": "F-003",
+            "verdict": "confirmed",
+            "reasoning": "Both the page message and the API's 404 distinguish an unknown address from an existing account. The spec states the typo-checking benefit but does not record the privacy or enumeration trade-off.",
+            "evidence": [
+                "spec.md:22",
+                "spec.md:57"
+            ],
+            "action": "Use an indistinguishable response and address timing differences, or explicitly record that account disclosure and its risks are accepted."
+        },
+        {
+            "id": "F-004",
+            "verdict": "partly-confirmed",
+            "reasoning": "The spec defines no rate limits, token cap, or abuse controls, leaving the listed abuse paths unaddressed. That omission does not establish that an implementation will actually accept unlimited requests or store unlimited rows.",
+            "evidence": [
+                "spec.md:34",
+                "spec.md:45",
+                "spec.md:60"
+            ],
+            "action": "Specify testable request and confirmation limits, the response when a limit is reached, and token cleanup or outstanding-token limits."
+        },
+        {
+            "id": "F-005",
+            "verdict": "partly-confirmed",
+            "reasoning": "The spec says tokens are stored but does not require hashing before storage. That wording could imply plaintext storage, although it does not conclusively rule out storing a hash.",
+            "evidence": [
+                "spec.md:30",
+                "spec.md:31"
+            ],
+            "action": "Require storage and lookup using a cryptographic hash of the token, alongside the user ID and creation time."
+        },
+        {
+            "id": "F-006",
+            "verdict": "confirmed",
+            "reasoning": "The spec explicitly leaves the fate of other sessions as an open question. Existing sessions could retain access if the eventual implementation does not revoke them.",
+            "evidence": [
+                "spec.md:25",
+                "spec.md:81"
+            ],
+            "action": "Decide and specify whether successful resets revoke other sessions and persistent authentication tokens, including when the new session is issued."
+        },
+        {
+            "id": "F-007",
+            "verdict": "partly-confirmed",
+            "reasoning": "The spec issues a session after checking the reset token and does not address second factors or account status. The repository does not establish that such protections exist, so an actual bypass cannot be concluded.",
+            "evidence": [
+                "spec.md:3",
+                "spec.md:25",
+                "spec.md:72"
+            ],
+            "action": "State the assumptions about second factors and account status, and define which checks must succeed before a session is issued."
+        },
+        {
+            "id": "F-008",
+            "verdict": "partly-confirmed",
+            "reasoning": "The spec gives a token-bearing path without specifying the origin, referrer policy, scripts, or address-bar handling. Building the link from an untrusted Host header would create the described risk, but the spec does not require that implementation.",
+            "evidence": [
+                "spec.md:20",
+                "spec.md:21"
+            ],
+            "action": "Specify an absolute HTTPS link built from a configured trusted origin, and define protections against token leakage through referrers, page scripts, and browser history."
+        },
+        {
+            "id": "F-009",
+            "verdict": "confirmed",
+            "reasoning": "The API describes only the listed success and error responses; it does not define malformed inputs, email normalization, delivery failures, or precedence when both confirm fields are invalid. The flow requests two password entries while the API accepts one, without stating where matching is checked.",
+            "evidence": [
+                "spec.md:24",
+                "spec.md:47",
+                "spec.md:53",
+                "spec.md:64",
+                "spec.md:68"
+            ],
+            "action": "Define input validation, email matching, delivery-failure behavior, confirm error precedence, and where password confirmation is checked. Clarify what the 202 response guarantees."
+        },
+        {
+            "id": "F-010",
+            "verdict": "partly-confirmed",
+            "reasoning": "The spec defines only a minimum of eight characters and a difference from the current password; it omits an upper bound, length unit, hashing policy, and breached-password policy. The cost and truncation consequences depend on the implementation and algorithm, which are not specified.",
+            "evidence": [
+                "spec.md:38",
+                "spec.md:40"
+            ],
+            "action": "Define the length unit and an appropriate maximum, reference the shared password storage and policy requirements, and decide whether breached passwords are rejected."
+        },
+        {
+            "id": "F-011",
+            "verdict": "confirmed",
+            "reasoning": "The described flow ends with a password change and sign-in; it does not require a notification after a successful reset. An implementation could add one, but the spec does not ensure it.",
+            "evidence": [
+                "spec.md:24",
+                "spec.md:25",
+                "spec.md:72"
+            ],
+            "action": "Specify a notification to the account address after a successful reset, including the time and guidance for an unrecognized change."
+        }
+    ]
+}

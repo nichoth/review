@@ -2,6 +2,12 @@
 
 **Date:** 2026-12-08
 
+The output location details are superseded by
+[ADR-015](ADR-015-review-directories.md): a review is a directory in a Target
+folder, not a file beside its Spec or in `./.scratch`. When the output
+directory is the Target itself, the digest now leaves out only the review
+directories of its Target folder.
+
 ## Context
 
 A spec review sits next to its spec

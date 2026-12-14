@@ -7,7 +7,8 @@
   "types": "./dist/cli/review.d.ts",
   "bin": {
     "review": "dist/cli/review.js",
-    "respond": "dist/cli/respond.js"
+    "respond": "dist/cli/respond.js",
+    "reviewrespond": "dist/cli/reviewrespond.js"
   },
   "files": [
     "dist/*",
@@ -22,7 +23,7 @@
     "lint": "eslint \"./**/*.{ts,js}\"",
     "build": "mkdir -p ./dist && rm -rf ./dist/* && tsc --project tsconfig.build.json",
     "start": "npm run build && node ./dist/cli/review.js example/spec.md -m claude-sonnet-5-5 --effort medium",
-    "respond": "node ./dist/cli/respond.js ./example/spec.review-1.json -m gpt-6.1-terra --effort high",
+    "respond": "node ./dist/cli/respond.js ./example/spec/review_01 -m gpt-6.1-terra --effort high",
     "test": "npm run build && node --test test/",
     "preversion": "npm run lint",
     "version": "npm run toc && git add README.md",
@@ -34,7 +35,7 @@
     "@inquirer/prompts": "^8.8.2"
   },
   "devDependencies": {
-    "@substrate-system/redeye": "^0.1.9",
+    "@substrate-system/redeye": "^0.1.11",
     "@types/node": "^26.6.11",
     "@typescript/native": "npm:typescript@^7.0.2",
     "esbuild": "^0.28.2",

@@ -21,6 +21,11 @@ Amended by [ADR-012](ADR-012-code-is-a-target.md) and
 - A file named `init` or `save` has no spec extension, so `./init` and
   `./save` are now reviewed as Code.
 
+Amended by [ADR-015](ADR-015-review-directories.md):
+the `review` skill runs the Personas as subagents where it can, and
+`review save` takes three Persona answers with `--target`, or a response
+with `--review`, in place of one JSON file that names its Target.
+
 ## Context
 
 Besides the CLI, a review or response can be run in-session: an agent

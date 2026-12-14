@@ -12,7 +12,13 @@ export interface FakeHarnessOptions {
     // Hold every call until this many have started, and fail the ones
     // that wait too long. Passes only when the calls overlap.
     waitFor?:number;
+    // Only these Personas' calls are held by `waitFor`.
+    holding?:Persona[];
     exitCode?:number;
+    // Printed to stderr on every call.
+    stderr?:string;
+    // Only this Persona's calls get `exitCode` and `stderr`.
+    failing?:Persona;
 }
 
 export interface FakeHarness {
@@ -65,13 +71,19 @@ const n = fs.existsSync(counter) ?
     0
 fs.writeFileSync(counter, String(n + 1))
 const started = () => fs.readFileSync(calls, 'utf8').split('\\n').length - 1
-const deadline = Date.now() + 5000
+// Only a guard against a hang: calls can start seconds apart under load.
+const deadline = Date.now() + 30000
+const holding = ${JSON.stringify(opts.holding ?? null)}
+const held = !holding || holding.includes(key)
 const answer = () => {
-    if (started() < ${opts.waitFor ?? 0}) {
+    if (held && started() < ${opts.waitFor ?? 0}) {
         if (Date.now() > deadline) process.exit(98)
         return setTimeout(answer, 20)
     }
     process.stdout.write(outputs[Math.min(n, outputs.length - 1)])
+    const failing = ${JSON.stringify(opts.failing ?? null)}
+    if (failing && failing !== key) return
+    process.stderr.write(${JSON.stringify(opts.stderr ?? '')})
     process.exitCode = ${opts.exitCode ?? 0}
 }
 answer()

@@ -1,21 +1,42 @@
 // The order here is the order of the merged Findings.
-export const PERSONAS = ['Auditor', 'Adversary', 'Pragmatist'] as const
+export const PERSONAS = ['auditor', 'adversary', 'pragmatist'] as const
 
 export type Persona = typeof PERSONAS[number]
 
-export interface Finding {
-    id:string;
+const SEVERITIES = ['critical', 'warning', 'info'] as const
+
+export const PERSONA_VERDICTS = ['approve', 'conditional', 'reject'] as const
+
+export type PersonaVerdict = typeof PERSONA_VERDICTS[number]
+
+// A finding as a Persona writes it.
+export interface PersonaFinding {
+    severity:typeof SEVERITIES[number];
+    file:string|null;
+    line:number|null;
     title:string;
-    severity:'high'|'medium'|'low';
-    description:string;
+    detail:string;
+    fix:string|null;
     evidence:string[];
-    recommendation:string;
-    // Set by the tool, on the Findings of a code review only.
-    persona?:Persona;
 }
 
-// The part of a Review File the model writes.
+// The tool adds the id and, in the Review File, the Persona.
+export interface Finding extends PersonaFinding {
+    id:string;
+    persona:Persona;
+}
+
+// What a Persona replies with.
+export interface PersonaAnswer {
+    persona:Persona;
+    verdict:PersonaVerdict;
+    summary:string;
+    findings:PersonaFinding[];
+}
+
+// The part of a Review File that comes from the three Persona answers.
 export interface ReviewContent {
+    verdicts:Record<Persona, PersonaVerdict>;
     summary:string;
     findings:Finding[];
 }
@@ -44,15 +65,20 @@ export interface CodeReviewFile extends ReviewContent, ReviewMetadata {
 
 export type ReviewFile = SpecReviewFile|CodeReviewFile
 
-const SEVERITIES = ['high', 'medium', 'low']
-const ID_PATTERN = /^F-\d{3}$/
+// An id is its Persona's prefix and a number.
+const ID_SOURCE = '^(AUD|ADV|PRA)-\\d{3}$'
+const ID_PATTERN = new RegExp(ID_SOURCE)
+
+const stringOrNull = { type: ['string', 'null'] } as const
 
 // JSON schema handed to harnesses that can constrain their output.
-export const reviewContentSchema = {
+export const personaAnswerSchema = {
     type: 'object',
     additionalProperties: false,
-    required: ['summary', 'findings'],
+    required: ['persona', 'verdict', 'summary', 'findings'],
     properties: {
+        persona: { type: 'string', enum: PERSONAS },
+        verdict: { type: 'string', enum: PERSONA_VERDICTS },
         summary: { type: 'string' },
         findings: {
             type: 'array',
@@ -60,16 +86,17 @@ export const reviewContentSchema = {
                 type: 'object',
                 additionalProperties: false,
                 required: [
-                    'id', 'title', 'severity', 'description',
-                    'evidence', 'recommendation'
+                    'severity', 'file', 'line', 'title', 'detail', 'fix',
+                    'evidence'
                 ],
                 properties: {
-                    id: { type: 'string', pattern: '^F-\\d{3}$' },
-                    title: { type: 'string' },
                     severity: { type: 'string', enum: SEVERITIES },
-                    description: { type: 'string' },
-                    evidence: { type: 'array', items: { type: 'string' } },
-                    recommendation: { type: 'string' }
+                    file: stringOrNull,
+                    line: { type: ['integer', 'null'] },
+                    title: { type: 'string' },
+                    detail: { type: 'string' },
+                    fix: stringOrNull,
+                    evidence: { type: 'array', items: { type: 'string' } }
                 }
             }
         }
@@ -84,12 +111,43 @@ function isStringArray (v:unknown):boolean {
     return Array.isArray(v) && v.every(s => typeof s === 'string')
 }
 
-/**
- * Check the fields the model writes. Returns a list of problems,
- * empty when the value is valid.
- */
-export function validateReviewContent (value:unknown):string[] {
-    if (!isObject(value)) return ['review must be an object']
+function oneOf (values:readonly string[], v:unknown):boolean {
+    return (values as readonly unknown[]).includes(v)
+}
+
+// The fields a Persona writes in a finding.
+function findingErrors (
+    f:Record<string, unknown>,
+    at:string
+):string[] {
+    const errors:string[] = []
+    if (!oneOf(SEVERITIES, f['severity'])) {
+        errors.push(`${at}.severity must be one of ${SEVERITIES.join(', ')}`)
+    }
+    for (const key of ['title', 'detail']) {
+        if (typeof f[key] !== 'string') {
+            errors.push(`${at}.${key} must be a string`)
+        }
+    }
+    for (const key of ['file', 'fix']) {
+        if (f[key] !== null && typeof f[key] !== 'string') {
+            errors.push(`${at}.${key} must be a string or null`)
+        }
+    }
+    if (f['line'] !== null && !Number.isInteger(f['line'])) {
+        errors.push(`${at}.line must be an integer or null`)
+    }
+    if (!isStringArray(f['evidence'])) {
+        errors.push(`${at}.evidence must be an array of strings`)
+    }
+    return errors
+}
+
+// `summary` and `findings`, which an answer and a Review File share.
+function contentErrors (
+    value:Record<string, unknown>,
+    each:(f:Record<string, unknown>, at:string) => string[]
+):string[] {
     const errors:string[] = []
     if (typeof value['summary'] !== 'string') {
         errors.push('summary must be a string')
@@ -99,44 +157,75 @@ export function validateReviewContent (value:unknown):string[] {
         errors.push('findings must be an array')
         return errors
     }
-    const seen = new Set<string>()
     findings.forEach((f, i) => {
         const at = `findings[${i}]`
         if (!isObject(f)) {
             errors.push(`${at} must be an object`)
             return
         }
-        const id = f['id']
-        if (typeof id !== 'string' || !ID_PATTERN.test(id)) {
-            errors.push(`${at}.id must look like F-001`)
-        } else if (seen.has(id)) {
-            errors.push(`${at}.id ${id} is not unique`)
-        } else {
-            seen.add(id)
-        }
-        for (const key of ['title', 'description', 'recommendation']) {
-            if (typeof f[key] !== 'string') {
-                errors.push(`${at}.${key} must be a string`)
-            }
-        }
-        if (!SEVERITIES.includes(f['severity'] as string)) {
-            errors.push(`${at}.severity must be high, medium or low`)
-        }
-        if (!isStringArray(f['evidence'])) {
-            errors.push(`${at}.evidence must be an array of strings`)
-        }
+        errors.push(...each(f, at))
     })
     return errors
 }
 
 /**
- * Check that each Finding of a code review names its Persona. Expects
- * content that passed `validateReviewContent`.
+ * Check the answer of the Persona that was asked, or of any Persona when
+ * none is named. Returns a list of problems, empty when the value is valid.
  */
-export function validatePersonas (findings:Finding[]):string[] {
-    return findings.flatMap((f, i) => PERSONAS.includes(f.persona!) ?
-        [] :
-        [`findings[${i}].persona must be one of ${PERSONAS.join(', ')}`])
+export function validatePersonaAnswer (
+    value:unknown,
+    persona?:Persona
+):string[] {
+    if (!isObject(value)) return ['review must be an object']
+    const errors:string[] = []
+    if (persona === undefined) {
+        if (!oneOf(PERSONAS, value['persona'])) {
+            errors.push(`persona must be one of ${PERSONAS.join(', ')}`)
+        }
+    } else if (value['persona'] !== persona) {
+        errors.push(`persona must be "${persona}"`)
+    }
+    if (!oneOf(PERSONA_VERDICTS, value['verdict'])) {
+        errors.push(`verdict must be one of ${PERSONA_VERDICTS.join(', ')}`)
+    }
+    return [...errors, ...contentErrors(value, findingErrors)]
+}
+
+/**
+ * Check the content of a Review File: the three verdicts, the summary and
+ * findings that have their id and Persona.
+ */
+export function validateReviewContent (value:unknown):string[] {
+    if (!isObject(value)) return ['review must be an object']
+    const errors:string[] = []
+    const verdicts = value['verdicts']
+    if (!isObject(verdicts)) {
+        errors.push('verdicts must be an object')
+    } else {
+        for (const persona of PERSONAS) {
+            if (!oneOf(PERSONA_VERDICTS, verdicts[persona])) {
+                errors.push(`verdicts.${persona} must be one of ` +
+                    PERSONA_VERDICTS.join(', '))
+            }
+        }
+    }
+    const seen = new Set<string>()
+    return [...errors, ...contentErrors(value, (f, at) => {
+        const found = findingErrors(f, at)
+        const id = f['id']
+        if (typeof id !== 'string' || !ID_PATTERN.test(id)) {
+            found.push(`${at}.id must look like AUD-001`)
+        } else if (seen.has(id)) {
+            found.push(`${at}.id ${id} is not unique`)
+        } else {
+            seen.add(id)
+        }
+        if (!oneOf(PERSONAS, f['persona'])) {
+            found.push(
+                `${at}.persona must be one of ${PERSONAS.join(', ')}`)
+        }
+        return found
+    })]
 }
 
 /**
@@ -189,7 +278,6 @@ export interface ResponseContent {
 }
 
 export interface ResponseMetadata {
-    review:string;
     model:string;
     harness:string;
     effort:string|null;
@@ -227,7 +315,7 @@ export const responseContentSchema = {
                     'id', 'verdict', 'reasoning', 'evidence', 'action'
                 ],
                 properties: {
-                    id: { type: 'string', pattern: '^F-\\d{3}$' },
+                    id: { type: 'string', pattern: ID_SOURCE },
                     verdict: { type: 'string', enum: VERDICTS },
                     reasoning: { type: 'string' },
                     evidence: { type: 'array', items: { type: 'string' } },

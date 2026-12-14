@@ -5,6 +5,9 @@
 Amends [ADR-008](ADR-008-cli-model-flag-and-respond.md) and
 [ADR-010](ADR-010-skills-installed-by-init.md).
 
+Amended by [ADR-016](ADR-016-reviewrespond.md): `reviewrespond` requires
+the Review Config and takes no `-m`.
+
 ## Context
 
 Which model reviews and which model responds is a project decision, but

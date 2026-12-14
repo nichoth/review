@@ -7,6 +7,12 @@ Supersedes [ADR-002](ADR-002-cli-interface.md).
 Amended by [ADR-011](ADR-011-review-config-file.md): `-m` is optional
 for `review` and `respond` when the Review Config supplies the model.
 
+Amended by [ADR-015](ADR-015-review-directories.md):
+the file `respond` takes is a review directory.
+
+Amended by [ADR-016](ADR-016-reviewrespond.md): a third command,
+`reviewrespond`, has a different shape.
+
 ## Context
 
 ADR-002 made the model the second positional argument. The package now

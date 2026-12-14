@@ -2,6 +2,11 @@
 
 **Date:** 2026-12-08
 
+Two decisions are superseded by [ADR-015](ADR-015-review-directories.md): a
+Spec is now reviewed by the Personas too, and a failed Persona no longer
+loses the work of the other two. Finding ids also have a prefix per
+Persona, in place of `F-001` onward.
+
 ## Context
 
 One general prompt over a body of code spreads its attention thin. The

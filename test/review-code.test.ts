@@ -1,14 +1,21 @@
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import * as assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { createHash } from 'node:crypto'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { streamJson } from './helpers/stream-json.ts'
+import { answerOf, envelope, found } from './helpers/answers.ts'
+import { afterDisplay, paints, runBinInPty } from './helpers/pty.ts'
 import {
     installFakeHarness,
     type FakeHarnessOptions,
     type Persona
 } from './helpers/fake-harness.ts'
 import {
+    childEnv,
     RESPOND_BIN,
     REVIEW_BIN,
     runBin,
@@ -17,31 +24,27 @@ import {
 
 const CODE_TEXT = 'export const one = 1\n'
 
-const finding = (id:string, title:string) => ({
-    id,
-    title,
-    severity: 'medium',
-    description: 'd',
-    evidence: ['src/run.ts:1'],
-    recommendation: 'r'
-})
+const finding = (title:string) => found({ title })
 
-const output = (content:object) =>
-    JSON.stringify({ structured_output: content })
+const answer = (persona:string, extra:object = {}) =>
+    [envelope(answerOf(persona, extra))]
 
 const GOOD:Record<Persona, string[]> = {
-    auditor: [output({
+    auditor: answer('auditor', {
+        verdict: 'reject',
         summary: 'auditor-summary',
-        findings: [finding('F-001', 'a1'), finding('F-002', 'a2')]
-    })],
-    adversary: [output({
+        findings: [finding('a1'), finding('a2')]
+    }),
+    adversary: answer('adversary', {
+        verdict: 'approve',
         summary: 'adversary-summary',
-        findings: [finding('F-001', 'b1')]
-    })],
-    pragmatist: [output({
+        findings: [finding('b1')]
+    }),
+    pragmatist: answer('pragmatist', {
+        verdict: 'conditional',
         summary: 'pragmatist-summary',
-        findings: [finding('F-007', 'c1'), finding('F-003', 'c2')]
-    })]
+        findings: [finding('c1'), finding('c2')]
+    })
 }
 
 function setup (opts:FakeHarnessOptions = { personas: GOOD }) {
@@ -54,23 +57,30 @@ function setup (opts:FakeHarnessOptions = { personas: GOOD }) {
         cwd: dir,
         pathDirs: [harness.dir]
     })
-    const reviewPath = (n:number) =>
-        path.join(dir, '.scratch', `run.ts.review-${n}.json`)
+    const reviewDir = (n:number) =>
+        path.join(dir, '.scratch', 'run.ts', `review_0${n}`)
+    const reviewPath = (n:number) => path.join(reviewDir(n), 'review.json')
     const read = (n:number) =>
         JSON.parse(fs.readFileSync(reviewPath(n), 'utf8'))
-    return { dir, code, harness, run, reviewPath, read }
+    return { dir, code, harness, run, reviewDir, reviewPath, read }
 }
 
 const ARGS = ['src/run.ts', '-m', 'claude-opus-5-5']
 
-test('writes a code review into .scratch under the cwd', () => {
-    const { run, reviewPath } = setup()
+test('writes a code review directory into .scratch under the cwd', () => {
+    const { dir, run, reviewDir } = setup()
     const res = run(ARGS)
     assert.equal(res.status, 0, res.stderr)
-    assert.ok(fs.existsSync(reviewPath(1)))
+    assert.deepEqual(
+        fs.readdirSync(path.join(dir, '.scratch')), ['run.ts'])
+    assert.deepEqual(
+        fs.readdirSync(path.join(dir, '.scratch', 'run.ts')), ['review_01'])
+    assert.deepEqual(fs.readdirSync(reviewDir(1)).sort(), [
+        'adversary.json', 'auditor.json', 'pragmatist.json', 'review.json'
+    ])
 })
 
-test('a second run writes review-2 and leaves review-1 alone', () => {
+test('a second run writes review_02 and leaves review_01 alone', () => {
     const { run, reviewPath } = setup()
     assert.equal(run(ARGS).status, 0)
     const first = fs.readFileSync(reviewPath(1), 'utf8')
@@ -105,10 +115,11 @@ test('runs each Persona once, from the cwd, as the reviewer', () => {
 })
 
 test('records the code path and hash, and no spec fields', () => {
-    const { run, read } = setup()
+    const { code, run, read, reviewDir } = setup()
     assert.equal(run(ARGS).status, 0)
     const review = read(1)
-    assert.equal(review.code, '../src/run.ts')
+    assert.equal(review.code, '../../../src/run.ts')
+    assert.equal(path.resolve(reviewDir(1), review.code), code)
     assert.equal(
         review.codeSha256,
         createHash('sha256').update(CODE_TEXT).digest('hex'))
@@ -129,16 +140,17 @@ function writeSpec (dir:string):string {
 }
 
 test('--spec records the spec path and hash beside the code', () => {
-    const { dir, run, read } = setup()
-    writeSpec(dir)
+    const { dir, run, read, reviewDir } = setup()
+    const spec = writeSpec(dir)
     const res = run([...ARGS, '--spec', 'docs/run.md'])
     assert.equal(res.status, 0, res.stderr)
     const review = read(1)
-    assert.equal(review.code, '../src/run.ts')
+    assert.equal(review.code, '../../../src/run.ts')
     assert.equal(
         review.codeSha256,
         createHash('sha256').update(CODE_TEXT).digest('hex'))
-    assert.equal(review.spec, '../docs/run.md')
+    assert.equal(review.spec, '../../../docs/run.md')
+    assert.equal(path.resolve(reviewDir(1), review.spec), spec)
     assert.equal(
         review.specSha256,
         createHash('sha256').update(SPEC_TEXT).digest('hex'))
@@ -163,7 +175,7 @@ test('--spec with a Spec Target fails before the harness', () => {
     ])
     assert.notEqual(res.status, 0)
     assert.equal(harness.calls().length, 0)
-    assert.ok(!fs.existsSync(path.join(dir, 'docs', 'run.review-1.json')))
+    assert.ok(!fs.existsSync(path.join(dir, 'docs', 'run')))
 })
 
 test('an unreadable --spec file fails before the harness', () => {
@@ -176,19 +188,24 @@ test('an unreadable --spec file fails before the harness', () => {
     assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
 })
 
-test('merges findings in Persona order with new ids', () => {
+test('merges findings in Persona order, numbered per Persona', () => {
     const { run, read } = setup()
     assert.equal(run(ARGS).status, 0)
-    const { findings, summary } = read(1)
+    const { findings, summary, verdicts } = read(1)
+    assert.deepEqual(verdicts, {
+        auditor: 'reject',
+        adversary: 'approve',
+        pragmatist: 'conditional'
+    })
     assert.deepEqual(
         findings.map((f:{ id:string, title:string, persona:string }) =>
             [f.id, f.title, f.persona]),
         [
-            ['F-001', 'a1', 'Auditor'],
-            ['F-002', 'a2', 'Auditor'],
-            ['F-003', 'b1', 'Adversary'],
-            ['F-004', 'c1', 'Pragmatist'],
-            ['F-005', 'c2', 'Pragmatist']
+            ['AUD-001', 'a1', 'auditor'],
+            ['AUD-002', 'a2', 'auditor'],
+            ['ADV-001', 'b1', 'adversary'],
+            ['PRA-001', 'c1', 'pragmatist'],
+            ['PRA-002', 'c2', 'pragmatist']
         ])
     // Each summary is present, labelled, in Persona order.
     assert.match(summary, new RegExp('Auditor.*auditor-summary.*' +
@@ -197,13 +214,26 @@ test('merges findings in Persona order with new ids', () => {
 })
 
 // Each bad answer breaks a different field.
-const BAD_SUMMARY = output({ summary: 1, findings: [] })
-const BAD_FINDINGS = output({ summary: 'x', findings: 'none' })
-const BAD_ID = output({ summary: 'x', findings: [finding('nope', 't')] })
+const bad = (persona:string) => ({
+    summary: answer(persona, { summary: 1 })[0]!,
+    findings: answer(persona, { findings: 'none' })[0]!,
+    severity: answer(persona, {
+        findings: [found({ severity: 'high' })]
+    })[0]!
+})
+
+const ADVERSARY = bad('adversary')
+const PRAGMATIST = bad('pragmatist')
+const ALWAYS_BAD = [
+    PRAGMATIST.summary, PRAGMATIST.findings, PRAGMATIST.severity
+]
 
 test('a Persona with invalid output is retried with its errors', () => {
     const { harness, run, read } = setup({
-        personas: { ...GOOD, adversary: [BAD_FINDINGS, ...GOOD.adversary] }
+        personas: {
+            ...GOOD,
+            adversary: [ADVERSARY.findings, ...GOOD.adversary]
+        }
     })
     const res = run(ARGS)
     assert.equal(res.status, 0, res.stderr)
@@ -219,35 +249,39 @@ test('a Persona with invalid output is retried with its errors', () => {
 })
 
 test('one failing Persona fails the run and keeps its raw output', () => {
-    const { dir, harness, run, reviewPath } = setup({
+    const { harness, run, reviewDir } = setup({
         personas: {
             ...GOOD,
-            pragmatist: [BAD_SUMMARY, BAD_FINDINGS, BAD_ID]
+            pragmatist: ALWAYS_BAD
         }
     })
     const res = run(ARGS)
     assert.notEqual(res.status, 0)
     assert.equal(harness.calls().length, 5)
-    assert.ok(!fs.existsSync(reviewPath(1)))
-    const log = path.join(dir, '.scratch', 'run.ts.review-1.failed.log')
-    assert.ok(fs.readFileSync(log, 'utf8').includes(BAD_ID))
+    assert.deepEqual(fs.readdirSync(reviewDir(1)).sort(), [
+        'adversary.json', 'auditor.json', 'pragmatist.failed.log'
+    ])
+    const log = path.join(reviewDir(1), 'pragmatist.failed.log')
+    assert.equal(fs.readFileSync(log, 'utf8'), PRAGMATIST.severity)
+    assert.ok(res.stderr.includes(path.join('run.ts', 'review_01')))
 })
 
 test('markdown and text files are still reviewed as a Spec', () => {
     for (const name of ['auth.md', 'auth.markdown', 'auth.txt']) {
-        const { dir, harness, run } = setup({ outputs: GOOD.adversary })
-        fs.mkdirSync(path.join(dir, 'docs'))
-        fs.writeFileSync(path.join(dir, 'docs', name), '# Auth\n')
+        const { dir, harness, run } = setup()
+        const docs = path.join(dir, 'docs')
+        fs.mkdirSync(docs)
+        fs.writeFileSync(path.join(docs, name), '# Auth\n')
         const res = run([`docs/${name}`, '-m', 'claude-opus-5-5'])
         assert.equal(res.status, 0, res.stderr)
-        assert.equal(harness.calls().length, 1)
-        assert.deepEqual(harness.cwds(), [path.join(dir, 'docs')])
+        assert.equal(harness.calls().length, 3)
+        assert.deepEqual(harness.cwds(), [docs, docs, docs])
         const review = JSON.parse(fs.readFileSync(
-            path.join(dir, 'docs', 'auth.review-1.json'), 'utf8'))
-        assert.equal(review.spec, name)
+            path.join(dir, 'docs', 'auth', 'review_01', 'review.json'),
+            'utf8'))
+        assert.equal(review.spec, `../../${name}`)
         assert.ok(review.specSha256)
         assert.ok(!('code' in review))
-        assert.ok(!('persona' in review.findings[0]))
         assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
     }
 })
@@ -261,11 +295,11 @@ test('a code path that does not exist fails before the harness', () => {
 })
 
 test('respond rejects a review with neither spec nor code', () => {
-    const { dir, harness, run, read, reviewPath } = setup()
+    const { dir, harness, run, read, reviewDir, reviewPath } = setup()
     assert.equal(run(ARGS).status, 0)
     const { code: _code, ...neither } = read(1)
     fs.writeFileSync(reviewPath(1), JSON.stringify(neither))
-    const res = runBin(RESPOND_BIN, [reviewPath(1), '-m', 'opus'], {
+    const res = runBin(RESPOND_BIN, [reviewDir(1), '-m', 'opus'], {
         cwd: dir,
         pathDirs: [harness.dir]
     })
@@ -290,8 +324,9 @@ test('--out writes the code review there, creating the directory', () => {
     const res = run([...ARGS, '--out', 'reviews'])
     assert.equal(res.status, 0, res.stderr)
     const review = JSON.parse(fs.readFileSync(
-        path.join(dir, 'reviews', 'run.ts.review-1.json'), 'utf8'))
-    assert.equal(review.code, '../src/run.ts')
+        path.join(dir, 'reviews', 'run.ts', 'review_01', 'review.json'),
+        'utf8'))
+    assert.equal(review.code, '../../../src/run.ts')
     assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
 })
 
@@ -299,12 +334,14 @@ test('--out takes the failed log too', () => {
     const { dir, run } = setup({
         personas: {
             ...GOOD,
-            pragmatist: [BAD_SUMMARY, BAD_FINDINGS, BAD_ID]
+            pragmatist: ALWAYS_BAD
         }
     })
     assert.notEqual(run([...ARGS, '--out', 'a/b']).status, 0)
-    assert.deepEqual(fs.readdirSync(path.join(dir, 'a', 'b')),
-        ['run.ts.review-1.failed.log'])
+    const written = path.join(dir, 'a', 'b', 'run.ts', 'review_01')
+    assert.deepEqual(fs.readdirSync(written).sort(), [
+        'adversary.json', 'auditor.json', 'pragmatist.failed.log'
+    ])
 })
 
 test('an --out that is a file fails before the harness starts', () => {
@@ -314,4 +351,270 @@ test('an --out that is a file fails before the harness starts', () => {
     assert.notEqual(res.status, 0)
     assert.match(res.stderr, /^review: /)
     assert.equal(harness.calls().length, 0)
+})
+
+test('reads each Persona review from a stream of events', () => {
+    const stream = (persona:string, title:string) => [streamJson(
+        answerOf(persona, { findings: [finding(title)] }))]
+    const { run, read } = setup({
+        personas: {
+            auditor: stream('auditor', 'a1'),
+            adversary: stream('adversary', 'b1'),
+            pragmatist: stream('pragmatist', 'c1')
+        }
+    })
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    assert.equal(res.stdout.trim(),
+        path.join('.scratch', 'run.ts', 'review_01'))
+    assert.deepEqual(
+        read(1).findings.map((f:{ title:string }) => f.title),
+        ['a1', 'b1', 'c1'])
+})
+
+test('off a terminal, a code review prints only the path', () => {
+    const { run } = setup()
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    assert.equal(res.stdout,
+        `${path.join('.scratch', 'run.ts', 'review_01')}\n`)
+    assert.ok(!res.stderr.includes('\x1b'))
+})
+
+test('on a terminal, a code review draws and writes its file', async () => {
+    const { dir, harness, reviewPath } = setup({
+        personas: GOOD,
+        waitFor: 3
+    })
+    const res = await runBinInPty(REVIEW_BIN, ARGS, {
+        cwd: dir, pathDirs: [harness.dir]
+    })
+    assert.equal(res.status, 0, res.error + res.output)
+    assert.ok(fs.existsSync(reviewPath(1)))
+    // One row for each Persona was drawn.
+    for (const name of ['Auditor', 'Adversary', 'Pragmatist']) {
+        assert.ok(res.output.includes(name), name)
+    }
+    assert.ok(afterDisplay(res.output)
+        .includes(path.join('run.ts', 'review_01')))
+})
+
+test('on a terminal, one failing Persona keeps its error', async () => {
+    const { dir, harness, reviewPath } = setup({
+        personas: GOOD,
+        waitFor: 3,
+        failing: 'adversary',
+        exitCode: 1,
+        stderr: 'zebra-7731'
+    })
+    const res = await runBinInPty(REVIEW_BIN, ARGS, {
+        cwd: dir, pathDirs: [harness.dir]
+    })
+    assert.equal(res.status, 1, res.error + res.output)
+    assert.ok(afterDisplay(res.output).includes('zebra-7731'))
+    assert.ok(!fs.existsSync(reviewPath(1)))
+})
+
+test('Personas that finish out of order still make a review', async () => {
+    // The Auditor is first in order, and its retry makes it end last.
+    const { dir, harness, read } = setup({
+        personas: {
+            ...GOOD,
+            auditor: [bad('auditor').findings, ...GOOD.auditor]
+        },
+        waitFor: 3
+    })
+    writeSpec(dir)
+    const res = await runBinInPty(
+        REVIEW_BIN,
+        [...ARGS, '--spec', 'docs/run.md'],
+        { cwd: dir, pathDirs: [harness.dir] })
+    assert.equal(res.status, 0, res.error + res.output)
+    assert.equal(harness.calls().length, 4)
+    assert.deepEqual(
+        read(1).findings.map((f:{ title:string }) => f.title),
+        ['a1', 'a2', 'b1', 'c1', 'c2'])
+    afterDisplay(res.output)
+})
+
+test('on a terminal, a Persona log line names its Persona', async () => {
+    const { dir, harness } = setup({
+        personas: {
+            ...GOOD,
+            adversary: [streamJson(answerOf('adversary'), [{
+                type: 'assistant',
+                message: {
+                    role: 'assistant',
+                    content: [{
+                        type: 'tool_use',
+                        id: 'toolu_1',
+                        name: 'Read',
+                        input: { file_path: 'src/quokka-4417.ts' }
+                    }]
+                }
+            }])]
+        }
+    })
+    const res = await runBinInPty(REVIEW_BIN, ARGS, {
+        cwd: dir, pathDirs: [harness.dir]
+    })
+    assert.equal(res.status, 0, res.error + res.output)
+    const line = res.output.split('\n')
+        .find(l => l.includes('quokka-4417.ts'))
+    assert.ok(line?.includes('Adversary'), res.output)
+})
+
+test('an interrupted review records its Personas as failed', async () => {
+    const names = ['Auditor', 'Adversary', 'Pragmatist']
+    // The row for each Persona in the record left on screen.
+    const record = (output:string) => names.map(name => paints(output)
+        .at(-1)!.lines.find(line => line.startsWith(name)))
+
+    const broken = setup({ personas: GOOD, waitFor: 3, exitCode: 1 })
+    const failed = await runBinInPty(REVIEW_BIN, ARGS, {
+        cwd: broken.dir, pathDirs: [broken.harness.dir]
+    })
+    assert.equal(failed.status, 1, failed.error + failed.output)
+
+    // Waiting for a fourth call keeps all three runs going.
+    const held = setup({ personas: GOOD, waitFor: 4 })
+    let typed = false
+    const interrupted = await runBinInPty(REVIEW_BIN, ARGS, {
+        cwd: held.dir,
+        pathDirs: [held.harness.dir],
+        onOutput: (output, send) => {
+            if (typed || !output.includes('Pragmatist')) return
+            typed = true
+            send('\x03')
+        }
+    })
+    assert.equal(interrupted.status, 130,
+        interrupted.error + interrupted.output)
+    assert.deepEqual(record(interrupted.output), record(failed.output))
+})
+
+test('a Persona whose harness exits non-zero keeps the others', () => {
+    const { run, reviewDir } = setup({
+        personas: GOOD,
+        failing: 'adversary',
+        exitCode: 1
+    })
+    const res = run(ARGS)
+    assert.notEqual(res.status, 0)
+    assert.deepEqual(fs.readdirSync(reviewDir(1)).sort(),
+        ['auditor.json', 'pragmatist.json'])
+    assert.ok(res.stderr.includes(path.join('run.ts', 'review_01')))
+})
+
+test('the run after a partial panel leaves it as it was', () => {
+    const { run, reviewDir } = setup({
+        personas: {
+            ...GOOD,
+            pragmatist: [...ALWAYS_BAD, ...GOOD.pragmatist]
+        }
+    })
+    assert.notEqual(run(ARGS).status, 0)
+    const contents = () => fs.readdirSync(reviewDir(1)).sort().map(name =>
+        [name, fs.readFileSync(path.join(reviewDir(1), name), 'utf8')])
+    const partial = contents()
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    assert.ok(fs.existsSync(path.join(reviewDir(2), 'review.json')))
+    assert.deepEqual(contents(), partial)
+})
+
+// Start `review` off a terminal and leave it running. It leads its own
+// process group, so the harnesses it starts can be killed after it.
+function startReview (t:TestContext, dir:string, harnessDir:string) {
+    const child = spawn(process.execPath, [REVIEW_BIN, ...ARGS], {
+        cwd: dir,
+        env: childEnv({ pathDirs: [harnessDir] }),
+        stdio: 'ignore',
+        detached: true
+    })
+    t.after(() => {
+        try {
+            process.kill(-child.pid!, 'SIGKILL')
+        } catch {
+            // Every process in the group has already ended.
+        }
+    })
+    return { child, closed: once(child, 'close') }
+}
+
+// Wait for something a running bin does. The deadline only guards
+// against a hang: on a loaded machine, starting takes seconds.
+async function until (done:() => boolean):Promise<void> {
+    const deadline = Date.now() + 30000
+    while (!done()) {
+        assert.ok(Date.now() < deadline, 'waited too long')
+        await sleep(20)
+    }
+}
+
+test('a Persona file is written while others still run', async (t) => {
+    // Waiting for a fourth call keeps the held runs going.
+    const { dir, harness, reviewDir } = setup({
+        personas: GOOD,
+        waitFor: 4,
+        holding: ['adversary', 'pragmatist']
+    })
+    const { child } = startReview(t, dir, harness.dir)
+    const file = path.join(reviewDir(1), 'auditor.json')
+    await until(() => fs.existsSync(file) && harness.calls().length === 3)
+    assert.equal(child.exitCode, null)
+    assert.deepEqual(fs.readdirSync(reviewDir(1)), ['auditor.json'])
+})
+
+// Ctrl-C on a terminal, once `ready` says so. The display repaints every
+// second, so `ready` is asked at least that often.
+function interruptWhen (
+    dir:string,
+    harnessDir:string,
+    ready:() => boolean
+) {
+    let typed = false
+    return runBinInPty(REVIEW_BIN, ARGS, {
+        cwd: dir,
+        pathDirs: [harnessDir],
+        onOutput: (_output, send) => {
+            if (typed || !ready()) return
+            typed = true
+            send('\x03')
+        }
+    })
+}
+
+test('an interrupt keeps the finished Persona file', async () => {
+    const { dir, harness, reviewDir } = setup({
+        personas: GOOD,
+        waitFor: 4,
+        holding: ['adversary', 'pragmatist']
+    })
+    const file = path.join(reviewDir(1), 'auditor.json')
+    const res = await interruptWhen(dir, harness.dir,
+        () => fs.existsSync(file))
+    assert.equal(res.status, 130, res.error + res.output)
+    assert.deepEqual(fs.readdirSync(reviewDir(1)), ['auditor.json'])
+})
+
+test('an interrupt before any Persona ends leaves nothing', async () => {
+    const { dir, harness } = setup({ personas: GOOD, waitFor: 4 })
+    const res = await interruptWhen(dir, harness.dir,
+        () => harness.calls().length === 3)
+    assert.equal(res.status, 130, res.error + res.output)
+    assert.ok(!fs.existsSync(path.join(dir, '.scratch', 'run.ts')))
+})
+
+test('a signal off a terminal leaves no empty directory', async (t) => {
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+        const { dir, harness } = setup({ personas: GOOD, waitFor: 4 })
+        const { child, closed } = startReview(t, dir, harness.dir)
+        await until(() => harness.calls().length === 3)
+        // Only `review` is signalled, so no harness can end the run first.
+        child.kill(signal)
+        const [, killedBy] = await closed
+        assert.equal(killedBy, signal)
+        assert.ok(!fs.existsSync(path.join(dir, '.scratch', 'run.ts')))
+    }
 })

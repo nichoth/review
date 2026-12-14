@@ -3,34 +3,23 @@ import * as assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { installFakeHarness } from './helpers/fake-harness.ts'
+import { envelope, panelOf } from './helpers/answers.ts'
 import { REVIEW_BIN, runBin, tempDir } from './helpers/run.ts'
-
-const CONTENT = {
-    summary: 'The spec is thin.',
-    findings: [{
-        id: 'F-001',
-        title: 'No error handling',
-        severity: 'high',
-        description: 'Failure paths are not described.',
-        evidence: ['auth.md:3'],
-        recommendation: 'Describe failures.'
-    }]
-}
-const CLAUDE_OUTPUT = JSON.stringify({ structured_output: CONTENT })
 
 function setup () {
     const dir = tempDir()
     fs.mkdirSync(path.join(dir, 'docs'))
     fs.writeFileSync(path.join(dir, 'docs', 'auth.md'), '# Auth\n')
     const harness = installFakeHarness(dir, 'claude', {
-        outputs: [CLAUDE_OUTPUT]
+        personas: panelOf({}, envelope)
     })
     const run = (args:string[]) => runBin(REVIEW_BIN, args, {
         cwd: dir,
         pathDirs: [harness.dir]
     })
     const review = () => JSON.parse(fs.readFileSync(
-        path.join(dir, 'docs', 'auth.review-1.json'), 'utf8'))
+        path.join(dir, 'docs', 'auth', 'review_01', 'review.json'),
+        'utf8'))
     return { dir, harness, run, review }
 }
 
@@ -83,7 +72,8 @@ for (const name of ['Opus', 'claude-opus']) {
 test('a full claude model ID with no harness runs through claude', () => {
     const { harness, run, review } = setup()
     assert.equal(run([SPEC, '-m', 'claude-opus-5-5']).status, 0)
-    assert.equal(harness.calls().length, 1)
+    // One run for each Persona.
+    assert.equal(harness.calls().length, 3)
     assert.equal(review().harness, 'claude')
 })
 

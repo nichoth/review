@@ -16,22 +16,38 @@ level. See
 [ADR-008](adr/ADR-008-cli-model-flag-and-respond.md).
 
 **`respond`** -- The command that writes a response to a review. Takes a
-review file and the same other arguments as `review`. See
-[ADR-008](adr/ADR-008-cli-model-flag-and-respond.md).
+review directory and the same other arguments as `review`. See
+[ADR-008](adr/ADR-008-cli-model-flag-and-respond.md) and
+[ADR-015](adr/ADR-015-review-directories.md).
 
-**Review Number** -- The `<n>` in a review file name. It counts the
-reviews written for one Target name in one directory, starting at 1. See
-[ADR-005](adr/ADR-005-one-review-per-run-numbered-file.md).
+**`reviewrespond`** -- The command that writes a review of a Target and
+then a response to that review, with the reviewer and responder from the
+Review Config. Takes the Target flags of `review`, and no model, harness
+or effort. See [ADR-016](adr/ADR-016-reviewrespond.md).
 
-**Response Number** -- The `<m>` in a response file name. It counts the
-responses written to one review, starting at 1. See
-[ADR-009](adr/ADR-009-json-review-and-response-files.md).
+**Review Number** -- The `<NN>` of a `review_<NN>` directory. It is one
+more than the highest in the Target folder, starting at 1, and has at
+least two digits. A directory left by a failed run counts. See
+[ADR-015](adr/ADR-015-review-directories.md).
+
+**Response Number** -- The `<MM>` of `response_<MM>.json`. It counts the
+responses written in one review directory the same way. See
+[ADR-015](adr/ADR-015-review-directories.md).
 
 **Review Config** -- The `.review.json` file at the root of a repo. It
 names the model, and optionally the harness and effort, for the
-reviewer (used by `review`) and the responder (used by `respond`), so
-`-m` can be left out. Written by `review init`. See
-[ADR-011](adr/ADR-011-review-config-file.md).
+reviewer (used by `review` and `reviewrespond`) and the responder (used
+by `respond` and `reviewrespond`), so `-m` can be left out. Written by
+`review init`. See [ADR-011](adr/ADR-011-review-config-file.md) and
+[ADR-016](adr/ADR-016-reviewrespond.md).
+
+**Progress Display** -- The live status `review`, `respond` and
+`reviewrespond` draw on stderr when it is a terminal. It has a heading
+that says what is running, with which harness, model and effort, and how
+long it has taken. There is one status row per run and, for some
+harnesses, a running log. It is erased when the run ends, except for the
+heading. `reviewrespond` draws two in turn, one for the review and one for
+the response. When stderr is not a terminal, nothing is drawn.
 
 ## Product
 
@@ -47,36 +63,58 @@ against.
 **Adversarial Review** -- A review that looks for problems in a Target
 rather than approving it. This is the only kind of review the tool runs.
 
-**Review** -- The output of one run: findings about a Target from one
-model, written to a review file.
+**Review** -- The output of one run: findings about a Target from the
+three Personas, all with the same model, written to a review directory.
 
-**Review File** -- The JSON file a review is written to, named
-`<target>.review-<n>.json`. A spec review is written next to its Spec, and
-a code review in `.scratch/` by default. `--out` names another directory
-for either. Never changed after it is written. See [ADR-009](adr/ADR-009-json-review-and-response-files.md).
+**Review directory** -- The directory one review is written to,
+`<out>/<target name>/review_<NN>/`. It holds the three Persona files, the
+Review File, any Response Files and any failed logs. `<out>/<target name>`
+is the Target folder. `<out>` is a Spec's own directory, or `.scratch/`
+for Code, unless `--out` names another. One without a Review File is not a
+complete review. See [ADR-015](adr/ADR-015-review-directories.md).
 
-**Finding** -- One problem the reviewer reports about a Target, with an id
-such as `F-001` and a severity of high, medium or low. In a code review it
-also names the Persona that reported it. Findings have no status of their
-own; whether one holds up is said in a response.
+**Persona file** -- One Persona's report, `auditor.json`, `adversary.json`
+or `pragmatist.json`, written as soon as that Persona finishes. It has the
+Persona's verdict, summary and Findings, and the details of the run. See
+[ADR-015](adr/ADR-015-review-directories.md).
+
+**Review File** -- `review.json` in a review directory: the Findings of all
+three Persona files and one Persona verdict each. Written last, only when
+all three Personas succeeded. Never changed after it is written. It is
+what `respond` reads. See
+[ADR-009](adr/ADR-009-json-review-and-response-files.md) and
+[ADR-015](adr/ADR-015-review-directories.md).
+
+**Finding** -- One problem a Persona reports about a Target, with a
+severity of critical, warning or info. Its id has a prefix for its
+Persona, such as `AUD-001`, `ADV-001` or `PRA-001`. In the Review File it
+also names the Persona. Findings have no status of their own; whether one
+holds up is said in a response.
 
 **Response** -- The output of one `respond` run: a verdict on every
 finding of one review, checked against the Target and the repo. Read-only,
 like a review.
 
 **Verdict** -- A response's judgment of one finding: confirmed, partly
-confirmed, rejected or needs info.
+confirmed, rejected or needs info. Not to be confused with a Persona
+verdict.
 
-**Response File** -- The JSON file a response is written to, next to the
-review it answers, named `<target>.review-<n>.response-<m>.json`. See
-[ADR-009](adr/ADR-009-json-review-and-response-files.md).
+**Persona verdict** -- One Persona's judgment of the whole Target from its
+lane: approve, conditional or reject. The tool does not combine the three.
+
+**Response File** -- `response_<MM>.json`, the JSON file a response is
+written to, in the review directory of the review it answers. See
+[ADR-009](adr/ADR-009-json-review-and-response-files.md) and
+[ADR-015](adr/ADR-015-review-directories.md).
 
 **Reviewer** -- The model and harness that produce a review. It is read-only:
 it reads the Target and the repo and changes nothing.
 
-**Persona** -- One reviewer role with its own prompt and its own lane,
-used to review Code. There are three: Auditor (correctness), Adversary
-(security) and Pragmatist (maintainability).
+**Persona** -- One reviewer role with its own lane, and a prompt for each
+kind of Target. Every review is run by all three: Auditor (correctness,
+and gaps in a Spec), Adversary (security and abuse) and Pragmatist
+(maintainability and feasibility). See
+[ADR-015](adr/ADR-015-review-directories.md).
 
 **Model** -- The LLM that does the review, named by its full model ID
 (e.g. `claude-opus-5-5`). Required.
@@ -109,3 +147,7 @@ is given. An unknown model is an error, never a guess. See
 
 **Effort Ladder** -- The ordered effort levels one harness accepts, e.g.
 `low` to `max` for `claude`, `low` to `high` for `codex`.
+
+**Run Reporter** -- The object one harness run reports to: each attempt's
+start, an invalid answer, an activity line, and the end. A review has one
+per Persona, and `respond` has one.

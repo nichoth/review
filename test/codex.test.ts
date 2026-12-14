@@ -3,25 +3,15 @@ import * as assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { installFakeHarness } from './helpers/fake-harness.ts'
+import { panelOf } from './helpers/answers.ts'
 import { REVIEW_BIN, runBin, tempDir } from './helpers/run.ts'
-
-const CONTENT = {
-    summary: 'The spec is thin.',
-    findings: [{
-        id: 'F-001',
-        title: 'No error handling',
-        severity: 'high',
-        description: 'Failure paths are not described.',
-        evidence: ['auth.md:3'],
-        recommendation: 'Describe failures.'
-    }]
-}
 
 test('an OpenAI model ID with no harness runs through codex', () => {
     const { harness, run, review } = setup()
     const res = run(['auth.md', '-m', 'gpt-5'])
     assert.equal(res.status, 0, res.stderr)
-    assert.equal(harness.calls().length, 1)
+    // One run for each Persona.
+    assert.equal(harness.calls().length, 3)
     assert.equal(review().harness, 'codex')
     assert.equal(review().model, 'gpt-5')
 })
@@ -71,19 +61,19 @@ test('no codex on PATH fails without a spawn', () => {
     })
     assert.notEqual(res.status, 0)
     assert.equal(harness.calls().length, 0)
-    assert.ok(!fs.existsSync(path.join(dir, 'auth.review-1.json')))
+    assert.ok(!fs.existsSync(path.join(dir, 'auth')))
 })
 
 function setup () {
     const dir = tempDir()
     fs.writeFileSync(path.join(dir, 'auth.md'), '# Auth\n')
     const harness = installFakeHarness(dir, 'codex', {
-        outputs: [JSON.stringify(CONTENT)]
+        personas: panelOf()
     })
     const run = (args:string[]) => runBin(
         REVIEW_BIN, args, { cwd: dir, pathDirs: [harness.dir] })
-    const review = () => JSON.parse(
-        fs.readFileSync(path.join(dir, 'auth.review-1.json'), 'utf8'))
+    const review = () => JSON.parse(fs.readFileSync(
+        path.join(dir, 'auth', 'review_01', 'review.json'), 'utf8'))
     return { dir, harness, run, review }
 }
 

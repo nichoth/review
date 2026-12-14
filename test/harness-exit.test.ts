@@ -17,7 +17,8 @@ test('a harness that exits non-zero fails without a retry', () => {
         ['auth.md', 'claude', '-m', 'claude-opus-5-5'],
         { cwd: dir, pathDirs: [harness.dir] })
     assert.notEqual(res.status, 0)
-    assert.equal(harness.calls().length, 1)
+    // One run for each Persona, and no second attempt.
+    assert.equal(harness.calls().length, 3)
     // No review and no failed log.
     assert.deepEqual(
         fs.readdirSync(dir).filter(f => f.startsWith('auth')),

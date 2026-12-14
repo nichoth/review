@@ -20,6 +20,8 @@ Single-context layout. See `docs/agents/domain.md`.
   typescript-eslint needs the TS 6 API (TS 7.0 ships none); TS 7 is
   installed as `@typescript/native` and still owns the `tsc` binary.
   Drop the aliases once typescript-eslint supports TS 7.
+* The README's contents list is generated: run `npm run toc` after
+  changing a heading.
 * `npm run lint` uses `eslint.config.js`, copied from
   `template-ts-browser` with only `ignores` changed.
 * TypeScript compiled by `tsc` (v7) to ESM in `dist/`; `tsconfig.json`
@@ -32,15 +34,24 @@ Single-context layout. See `docs/agents/domain.md`.
   fake harness from `test/helpers/fake-harness.ts` first on the search
   path. Use `runBin(..., { isolate: true })` to simulate a missing
   harness binary.
-* Spec review files are named from the spec without its extension:
-  `docs/auth.md` -> `docs/auth.review-1.json`. Code review files keep it
-  and go to `.scratch/`: `src/run.ts` ->
-  `.scratch/run.ts.review-1.json` (`codeStem` in `src/files.ts`).
-* Pick the file number before the harness runs and create with the `wx`
-  flag, so concurrent runs never clobber each other.
+* `review` writes `<out>/<target name>/review_<NN>/` (the Target folder,
+  then `createReviewDir` in `src/files.ts`): a file per Persona, then
+  `review.json` last. A Spec's name drops its extension and `<out>` is
+  its directory; Code keeps it and `<out>` is `.scratch/`. `review save`
+  writes the same directory from three answer files.
+* Create the review directory before the harness runs, with an exclusive
+  `mkdir`, and write with the `wx` flag, so concurrent runs never clobber
+  each other. An exit handler removes the directory if it is still empty.
+  A signal does not emit `exit`, so `review` also handles SIGINT and
+  SIGTERM, registered after `createProgress` so that the display's handler
+  runs first on a terminal.
+* A Persona file or failed log is written by `runPanel`'s `onRun`, as that
+  run ends, so a partial panel keeps them. Settle anything they record
+  before the panel starts.
 * The attempt / validate / retry loop is `runWithRetry` in `src/run.ts`
   (3 attempts, validation errors appended to the prompt). Commands pass
-  their own validator; `.failed.log` naming lives in `src/files.ts`.
+  their own validator. `review` names a failed log
+  `<persona>.failed.log` in its review directory.
 * `runWithRetry` and `runHarness` are async, so harness runs can overlap.
   `runHarness` never rejects; a harness that cannot start or exits
   non-zero resolves with `ok: false`. Keep its stdin ignored.
@@ -57,31 +68,41 @@ Single-context layout. See `docs/agents/domain.md`.
 * A harness that wants the schema as a file (codex) writes a temp file
   in `buildArgs` and removes it on process exit. Use `-c` overrides for
   harness settings that have no flag.
-* Response files hang off the review path: `<review stem>.response-<m>.json`
-  and `.response-<m>.failed.log` (`reviewStem`, `writeResponse`,
-  `writeResponseFailedLog` in `src/files.ts`). `respond` validates the
-  review with `validateReviewFile` before any spawn and the answers with
+* `respond` takes a review directory and reads its `review.json`. Response
+  files go beside it: `response_<MM>.json` and
+  `response_<MM>.failed.log` (`writeResponse`, `writeResponseFailedLog`
+  in `src/files.ts`). `respond` validates the review with
+  `validateReviewFile` before any spawn and the answers with
   `validateResponseContent(content, findingIds)`. What differs between a
   spec and a code review is behind `Target` (`readSpec`, `readCode`) in
-  `src/cli/respond.ts`; the code prompt is
+  `src/respond-run.ts`; the code prompt is
   `skills/respond/code-prompt.md`.
+* The preflight and run of `respond` are in `src/respond-run.ts`, under
+  the same rules as `src/review-run.ts` below. Settings, resolving the
+  responder and reading the review are separate calls:
+  `src/cli/respond.ts` reads the review between the first two, which
+  decides the error reported when both are wrong.
 * A failed `npm run build` still emits `dist/`, so check that it
   succeeded before trusting a `node --test` run on its own.
 * `review save` lives in `src/save.ts`; `src/cli/review.ts` dispatches on
-  `process.argv[2] === 'save'` before normal parsing. It resolves `spec`,
-  `code` and `review` from the cwd (not the temp file's directory), spawns
-  no harness, and does not retry. Test it with `runBin(REVIEW_BIN,
-  ['save', ...])` in `test/save.test.ts`.
-* `respond` and `review save` share the code hash comparison and the
-  code Response File layout in `src/response.ts`. Spec Response Files are
-  still built separately in each, so change both together. The in-session
+  `process.argv[2] === 'save'` before normal parsing. `--target` saves a
+  panel and `--review` a response. It resolves paths from the cwd (not
+  the temp file's directory), spawns no harness, and does not retry.
+  Test it with `runBin(REVIEW_BIN, ['save', ...])` in
+  `test/save.test.ts`.
+* `respond` and `review save --review` share the code hash comparison and
+  both Response File layouts in `src/response.ts`. The in-session
   counterpart of `respond` is `skills/respond/SKILL.md`.
-* `review` and `review save` build Review Files separately
-  (`src/cli/review.ts`, `src/save.ts`). A change to the fields, naming or
-  hashing of one must be made in both. The in-session counterpart of the
-  Persona merge in `src/panel.ts` is `skills/review/SKILL.md`.
+* `review` and `review save` both build the review directory through
+  `src/review-directory.ts` (Target reading and hashing, Target folder,
+  Persona files, `review.json`). Change fields, naming or hashing there.
+  It throws `TargetError`, which each command turns into its own
+  failure. The in-session counterpart of `review` is
+  `skills/review/SKILL.md`, which leaves ids and the merge to
+  `review save`. Skill files have no tests: after changing a command's
+  arguments, run the commands the skills name against the built bin.
 * `review init` lives in `src/init.ts` and copies `skills/<name>/` (all
-  files, so `SKILL.md` and `prompt.md`) into `.agents/skills/`, then links
+  files and nested folders) into `.agents/skills/`, then links
   `.claude/skills/<name>`. Dispatched in `src/cli/review.ts` like `save`.
   Test it in `test/init.test.ts` with `runBin(REVIEW_BIN, ['init'])` in a
   temp dir. Add new skills to `SKILL_NAMES` in `src/init.ts`.
@@ -103,40 +124,117 @@ Single-context layout. See `docs/agents/domain.md`.
   to exercise the built CLI while prompts are pending. Config writes use
   exclusive creation unless `--force` is set.
 * A Target is a Spec or Code by extension (`isSpecPath` in
-  `src/files.ts`), so an extensionless file is Code. Code review runs
-  once per Persona in `src/panel.ts`; the prompts are in
-  `skills/review/personas/`, adapted from `adverse` (keep `NOTICE.md`).
+  `src/files.ts`), so an extensionless file is Code. `review` runs once
+  per Persona for both kinds (`src/panel.ts`). The prompts are in
+  `skills/review/personas/code/` and `personas/spec/`. The code ones are
+  adapted from `adverse` (keep `code/NOTICE.md`). The CLI and the `review`
+  skill share them, so both compose a prompt as Persona file, `rules.md`,
+  then the `Target:` and `Spec:` lines.
 * Each Persona prompt starts with a `# Persona: <Name>` line. The fake
   harness picks its scripted answers by that line (`personas` option),
   so keep it. `waitFor` makes a test fail unless the runs overlap.
 * `personas` takes a list of answers for each of `auditor`, `adversary`
   and `pragmatist`, with a separate call counter for each. Code review
   tests are in `test/review-code.test.ts` and
-  `test/review-directory.test.ts`.
-* `skills/review/personas/rules.md` is appended to every Persona prompt,
-  and holds the output shape. `PERSONAS` in `src/schema.ts` sets the
+  `test/review-directory.test.ts`. A `review` run is three overlapping
+  calls, and an answer must name the Persona that was asked, so a `review`
+  run needs `personas`; `outputs` (one shared counter) is for `respond`.
+  Build answers with `test/helpers/answers.ts`.
+* The fake harness's `exitCode` and `stderr` apply to every call; add
+  `failing: '<persona>'` to fail only that Persona's calls, and
+  `holding: [...]` to make `waitFor` hold only those. To look at a run
+  while it is held, or to signal it off a terminal, use `startReview` in
+  `test/review-code.test.ts`, which also kills the orphaned harnesses.
+* On a loaded machine, starting a bin and its harnesses can take
+  several seconds. A deadline that only guards against a hang (`until`,
+  the fake harness's `waitFor`) is 30s; a short one fails the suite at
+  random. The pty driver's covers a whole run, those waits included, so
+  it is 60s.
+* `skills/review/personas/rules.md` is appended to every Persona prompt of
+  both kinds, and holds the output shape. A sentence that fits only one
+  kind belongs in that kind's three prompts. `PERSONAS` in `src/schema.ts` sets the
   merge order.
+* A Persona writes a `PersonaAnswer` (`validatePersonaAnswer`,
+  `personaAnswerSchema`): no finding ids. `merge` in `src/panel.ts` adds
+  the ids and `persona`, copying findings field by field, and
+  `validateReviewContent` checks that merged shape for `respond` and
+  `review save`. `numbered` gives the findings of a Persona file. A new
+  finding field goes in all of these, `rules.md`,
+  and both `respond` prompts. Persona names are lowercase in files; the
+  labels for people are `LABELS` in `src/panel.ts`.
 * `ReviewFile` is a union told apart by `code`. Check `review.code`
   before using `review.spec`.
 * A code review may carry a Spec (`--spec`), so `spec` being present does
   not make a Spec review. Test for `code`.
 * Each command has its own parser in `src/args.ts`: `parseReviewArgs`,
-  `parseSaveArgs` and `parseCommandArgs` (`respond`). Add a flag only to
-  the commands that take it. A test for a flag that must fail can
+  `parseSaveArgs`, `parseCommandArgs` (`respond`) and
+  `parseReviewRespondArgs`. Add a flag only to the commands that take it. A test for a flag that must fail can
   pass before the flag exists (unknown option), so first see the flag
   accepted somewhere.
-* The output directory may differ from the Target's (`--out`). Build file
-  stems from the output directory, and resolve `spec` and `code` from the
-  Review File's directory.
-* A directory Target goes through `snapshotDirectory(dir, reviewDir)` in
-  `src/metadata.ts`, which gives its file count and `codeSha256`. Pass the
-  Review File's directory as `reviewDir`, so the digest matches the one
-  recorded. Install the fake harness outside the Target in such tests, or
-  its call records change the digest.
-* `OWN_FILE` in `src/metadata.ts` matches the review, response and failed
-  log names built in `src/files.ts`, so change both together.
+* A rejected run also exits 1 and writes nothing when a later step fails,
+  so that alone does not test one usage check. Give input that would
+  succeed without the check, or assert that stderr names the flags, then
+  delete the check to see the test fail.
+* The output directory may differ from the Target's (`--out`). Build the
+  Target folder from the output directory, and resolve `spec` and `code`
+  from the Review File's directory.
+* A directory Target goes through `snapshotDirectory(dir, outDir)` in
+  `src/metadata.ts`, which gives its file count and `codeSha256`. `review`
+  and `review save` pass the output directory. `compareCode` derives it
+  from the review directory, two levels below it. Install the
+  fake harness outside the Target in such tests, or its call records
+  change the digest.
 * The Review File's directory may be outside the Target's repo. Take the
   harness cwd and `commit` from the Target or Spec path, not from it.
 * `runSave` only handles `SaveError`, so wrap anything in `src/save.ts`
-  that reads the file system. Outside git a directory snapshot reads only
+  that reads the file system, and turn a `TargetError` into one. Outside git a directory snapshot reads only
   names, so a test for an unreadable file needs a git repo.
+* The Progress Display is `src/progress.ts`. `runWithRetry` takes an
+  optional Run Reporter and calls its `finish`; the command calls the
+  display's `finish` before it writes anything else, so call it ahead of
+  any new `fail()`, thrown `CommandError` or output that follows a harness
+  run.
+* The preflight and run of `review` are in `src/review-run.ts`, so another
+  command can call them in its own process; `src/cli/review.ts` is a thin
+  wrapper. There, throw `CommandError` (`src/command.ts`) and never call
+  `process.exit`. Remove any signal handler the run adds when it ends.
+  `test/review-signals.test.ts` counts what is left with a `--import`
+  preload on the built bin.
+* `test/helpers/pty.ts` runs a built bin under a pseudo-terminal
+  (Python 3): `runBinInPty` returns all terminal output, and `onOutput`
+  can type input such as `\x03`. `afterDisplay` asserts the cursor came
+  back and returns what was printed after. A test of piped output uses
+  `runBin`.
+* claude runs with `--output-format stream-json --verbose`, so its stdout
+  is one JSON event per line and the answer is on the final `result`
+  event. Build such stdout in tests with `streamJson` in
+  `test/helpers/stream-json.ts`. Hook events can come before the `init`
+  event, and the answer also shows up as a `StructuredOutput` tool call.
+* An adapter's optional `formatLine` feeds the Progress Display's log,
+  and `runHarness` calls it from a stdout handler, so it must never
+  throw (look up event-supplied keys with `Object.hasOwn`). It runs off a
+  terminal too, so a piped `runBin` test exercises it. In a pty test,
+  what follows the last `\x1b[0J` is the final paint.
+* `paints` in `test/helpers/pty.ts` splits pty output into repaints, and
+  `onOutput`'s third argument resizes the terminal. To check a row's
+  status without asserting our wording, compare it with the row from a
+  run that reached that status another way.
+* `paints` and `afterDisplay` read one Progress Display. For a run with
+  two (`reviewrespond`), split the output after the first `CURSOR_SHOW`
+  and give `paints` one part at a time.
+* ESLint rejects a line break right after the `:` of a parameter's type
+  annotation. Name the type instead of wrapping it.
+* The run functions that `review`, `respond` and `reviewrespond` share are
+  in `src/review-run.ts` and `src/respond-run.ts`. `runReview`'s SIGINT and
+  SIGTERM handlers are scoped to the review step, so none is left during a
+  response in the same process.
+* `reviewrespond` (`src/cli/reviewrespond.ts`) finishes both preflights
+  before the review starts, so a new responder check belongs in
+  `resolveResponder` or earlier, not in `readReview` or `runResponse`. Its
+  tests (`test/reviewrespond.test.ts`) need one fake per role: `claude`
+  with `personas` and `codex` with `outputs`, since a single fake with
+  `personas` exits 97 on the respond prompt. After a failed response,
+  stderr already holds the review directory (display heading, failed log
+  path), so test the error from the `reviewrespond:` prefix on.
+* The `bin` map is repeated in the root entry of `package-lock.json`;
+  change it with `package.json`.

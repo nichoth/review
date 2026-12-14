@@ -3,12 +3,13 @@ import * as path from 'node:path'
 import { parseSaveArgs, UsageError } from './args.ts'
 import { resolve, ResolveError } from './resolve.ts'
 import {
-    validatePersonas,
+    PERSONAS,
+    validatePersonaAnswer,
     validateResponseContent,
-    validateReviewContent,
     validateReviewFile,
     type CodeReviewFile,
-    type Finding,
+    type Persona,
+    type PersonaAnswer,
     type Response,
     type ResponseContent,
     type ResponseFile,
@@ -16,34 +17,43 @@ import {
     type ReviewFile,
     type SpecReviewFile
 } from './schema.ts'
+import { headCommit, now, sha256 } from './metadata.ts'
 import {
-    headCommit,
-    now,
-    sha256,
-    snapshotDirectory
-} from './metadata.ts'
-import {
-    codeStem,
-    isSpecPath,
+    createReviewDir,
     nextResponseNumber,
-    reviewStem,
-    specStem,
-    writeNumbered,
+    removeIfEmpty,
     writeResponse
 } from './files.ts'
-import { codeResponse, compareCode } from './response.ts'
+import {
+    readTarget,
+    runMeta,
+    TargetError,
+    writePersonaFile,
+    writeReviewFile
+} from './review-directory.ts'
+import {
+    codeResponse,
+    compareCode,
+    specResponse
+} from './response.ts'
 
 class SaveError extends Error {}
 
+type Who = { model:string, harness:string, effort:string|null }
+
 /**
- * `review save <file> [harness] -m <model> [--effort <level>]
- *     [--out <dir>]`.
- * Validates an agent's output and writes it as a numbered file. No
- * harness is started and nothing is retried.
+ * `review save <auditor> <adversary> <pragmatist> [harness]
+ *     --target <path> [--spec <path>] -m <model> [--effort <level>]
+ *     [--out <dir>]` for a panel, or
+ * `review save <response> [harness] --review <review dir> -m <model>
+ *     [--effort <level>]` for a response.
+ * Validates an agent's output and writes it as `review` or `respond`
+ * would. No harness is started and nothing is retried. Returns the path
+ * of the review directory or the Response File.
  */
 export function save (argv:string[]):string {
     let args
-    let who
+    let who:Who
     try {
         args = parseSaveArgs(argv)
         const resolved = resolve(args)
@@ -58,38 +68,12 @@ export function save (argv:string[]):string {
         }
         throw err
     }
-    let input:unknown
-    try {
-        input = JSON.parse(readFile(path.resolve(args.file), 'file')
-            .toString('utf8'))
-    } catch (err) {
-        if (err instanceof SaveError) throw err
-        throw new SaveError(`not valid JSON: ${args.file}`)
-    }
-    if (!isObject(input)) throw new SaveError('input must be an object')
-    const hasFindings = 'findings' in input
-    const hasResponses = 'responses' in input
-    if (hasFindings === hasResponses) {
-        throw new SaveError(
-            'input must have exactly one of findings or responses')
-    }
-    if (!hasFindings) {
-        // A Response File always goes next to its Review File.
-        if (args.out !== undefined) {
-            throw new SaveError('--out is only valid when saving a review')
-        }
-        return saveResponse(input, who)
-    }
-    return 'code' in input ?
-        saveCodeReview(input, who, args.out) :
-        saveReview(input, who, args.out)
+    return args.review === undefined ?
+        savePanel(args, who) :
+        saveResponse(args.files[0]!, args.review, who)
 }
 
 export { SaveError }
-
-function isObject (v:unknown):v is Record<string, unknown> {
-    return typeof v === 'object' && v !== null && !Array.isArray(v)
-}
 
 function readFile (p:string, what:string):Buffer {
     try {
@@ -99,141 +83,93 @@ function readFile (p:string, what:string):Buffer {
     }
 }
 
-function render (value:unknown):() => string {
-    return () => JSON.stringify(value, null, 4) + '\n'
-}
-
-function saveReview (
-    input:Record<string, unknown>,
-    who:{ model:string, harness:string, effort:string|null },
-    out:string|undefined
-):string {
-    const problems = validateReviewContent(input)
-    if (problems.length) {
-        throw new SaveError(`invalid review:\n${problems.join('\n')}`)
-    }
-    if (typeof input['spec'] !== 'string' || !input['spec']) {
-        throw new SaveError('spec must be a non-empty string')
-    }
-    const specPath = path.resolve(input['spec'])
-    const specBytes = readFile(specPath, 'spec')
-    const specDir = path.dirname(specPath)
-    const outDir = path.resolve(out ?? specDir)
-    const review:ReviewFile = {
-        spec: path.relative(outDir, specPath),
-        specSha256: sha256(specBytes),
-        ...who,
-        commit: headCommit(specDir),
-        createdAt: now(),
-        summary: input['summary'] as string,
-        findings: input['findings'] as ReviewFile['findings']
-    }
-    const stem = path.join(outDir, path.basename(specStem(specPath)))
-    return writeReview(review, stem)
-}
-
-function saveCodeReview (
-    input:Record<string, unknown>,
-    who:{ model:string, harness:string, effort:string|null },
-    out:string|undefined
-):string {
-    let problems = validateReviewContent(input)
-    if (!problems.length) {
-        problems = validatePersonas(input['findings'] as Finding[])
-    }
-    if (problems.length) {
-        throw new SaveError(`invalid review:\n${problems.join('\n')}`)
-    }
-    if (typeof input['code'] !== 'string' || !input['code']) {
-        throw new SaveError('code must be a non-empty string')
-    }
-    const codePath = path.resolve(input['code'])
-    const outDir = path.resolve(out ?? '.scratch')
-    const isDir = isDirectory(codePath)
-    if (!isDir && isSpecPath(codePath)) {
-        throw new SaveError(`code is a spec: ${input['code']}`)
-    }
-    const codeSha256 = hashCode(codePath, isDir, outDir)
-    // The Spec the Code was checked against.
-    let against:{ spec:string, specSha256:string }|undefined
-    if ('spec' in input) {
-        if (typeof input['spec'] !== 'string' || !input['spec']) {
-            throw new SaveError('spec must be a non-empty string')
-        }
-        const specPath = path.resolve(input['spec'])
-        against = {
-            spec: path.relative(outDir, specPath),
-            specSha256: sha256(readFile(specPath, 'spec'))
-        }
-    }
-    const review:ReviewFile = {
-        code: path.relative(outDir, codePath) || '.',
-        codeSha256,
-        ...against,
-        ...who,
-        commit: headCommit(isDir ? codePath : path.dirname(codePath)),
-        createdAt: now(),
-        summary: input['summary'] as string,
-        findings: input['findings'] as ReviewFile['findings']
-    }
-    return writeReview(review, codeStem(codePath, outDir))
-}
-
-// Check the whole Review File, then write it as the next number.
-function writeReview (review:ReviewFile, stem:string):string {
-    const problems = validateReviewFile(review)
-    if (problems.length) {
-        throw new SaveError(`invalid review:\n${problems.join('\n')}`)
-    }
-    const outDir = path.dirname(stem)
+function readJson (file:string):unknown {
+    const text = readFile(path.resolve(file), 'file').toString('utf8')
     try {
-        fs.mkdirSync(outDir, { recursive: true })
+        return JSON.parse(text)
     } catch {
-        throw new SaveError(`cannot create output directory: ${outDir}`)
+        throw new SaveError(`not valid JSON: ${file}`)
     }
-    return writeNumbered(stem, render(review))
-}
-
-function isDirectory (p:string):boolean {
-    return !!fs.statSync(p, { throwIfNoEntry: false })?.isDirectory()
 }
 
 /**
- * `codeSha256` as `review` records it: the hash of a file's bytes, or the
- * digest of a directory.
+ * The three Persona answers, in Persona order, from files given in any
+ * order. Every problem of every file is reported together.
  */
-function hashCode (
-    codePath:string,
-    isDir:boolean,
-    outDir:string
-):string|null {
-    if (!isDir) return sha256(readFile(codePath, 'code'))
-    let snapshot
-    try {
-        snapshot = snapshotDirectory(codePath, outDir)
-    } catch {
-        throw new SaveError(`cannot read code: ${codePath}`)
+function readAnswers (files:string[]):PersonaAnswer[] {
+    const problems:string[] = []
+    const answers = new Map<Persona, PersonaAnswer>()
+    const claimed = new Set<Persona>()
+    for (const file of files) {
+        let input:unknown
+        try {
+            input = readJson(file)
+        } catch (err) {
+            if (!(err instanceof SaveError)) throw err
+            problems.push(err.message)
+            continue
+        }
+        const found = validatePersonaAnswer(input)
+        problems.push(...found.map(problem => `${file}: ${problem}`))
+        const persona = PERSONAS.find(p =>
+            p === (input as { persona?:unknown }|null)?.persona)
+        if (!persona) continue
+        if (claimed.has(persona)) {
+            problems.push(`${file}: the ${persona} is given twice`)
+        }
+        claimed.add(persona)
+        if (!found.length) answers.set(persona, input as PersonaAnswer)
     }
-    if (snapshot.fileCount === 0) {
-        throw new SaveError(`no files to review in: ${codePath}`)
+    for (const persona of PERSONAS) {
+        if (!claimed.has(persona)) problems.push(`no file is the ${persona}`)
     }
-    return snapshot.sha256
+    if (problems.length) {
+        throw new SaveError(`invalid panel:\n${problems.join('\n')}`)
+    }
+    return PERSONAS.map(persona => answers.get(persona)!)
 }
 
-function saveResponse (
-    input:Record<string, unknown>,
-    who:{ model:string, harness:string, effort:string|null }
+function savePanel (
+    args:{ files:string[], target?:string, spec?:string, out?:string },
+    who:Who
 ):string {
-    if (typeof input['review'] !== 'string' || !input['review']) {
-        throw new SaveError('review must be a non-empty string')
+    let target
+    try {
+        target = readTarget(args.target!, args)
+    } catch (err) {
+        if (err instanceof TargetError) throw new SaveError(err.message)
+        throw err
     }
-    const reviewPath = path.resolve(input['review'])
+    const answers = readAnswers(args.files)
+    const meta = runMeta(target, who)
+    let reviewDir:string
+    try {
+        reviewDir = createReviewDir(target.folder)
+    } catch {
+        throw new SaveError(
+            `cannot create a review directory in: ${target.folder}`)
+    }
+    for (const answer of answers) {
+        writePersonaFile(reviewDir, meta, answer)
+    }
+    const problems = writeReviewFile(reviewDir, target, meta, answers)
+    if (problems.length) {
+        removeIfEmpty(reviewDir)
+        throw new SaveError(`invalid review:\n${problems.join('\n')}`)
+    }
+    return reviewDir
+}
+
+function saveResponse (file:string, dir:string, who:Who):string {
+    const input = readJson(file)
+    const reviewDir = path.resolve(dir)
+    const reviewPath = path.join(reviewDir, 'review.json')
+    const text = readFile(reviewPath, 'review').toString('utf8')
     let review:ReviewFile
     try {
-        review = JSON.parse(readFile(reviewPath, 'review').toString('utf8'))
-    } catch (err) {
-        if (err instanceof SaveError) throw err
-        throw new SaveError(`not a valid review file: ${input['review']}`)
+        review = JSON.parse(text)
+    } catch {
+        throw new SaveError(`not a valid review file: ${reviewPath}`)
     }
     const reviewProblems = validateReviewFile(review)
     if (reviewProblems.length) {
@@ -247,18 +183,15 @@ function saveResponse (
     if (problems.length) {
         throw new SaveError(`invalid response:\n${problems.join('\n')}`)
     }
-    const reviewDir = path.dirname(reviewPath)
-    const meta = {
-        review: path.basename(reviewPath),
-        ...who
-    }
-    const content = { responses: input['responses'] as Response[] }
+    const { responses } = input as { responses:Response[] }
+    const content = { responses }
     const response = review.code === undefined ?
-        specResponse(reviewDir, review, meta, content) :
-        answerCode(reviewDir, review, meta, content)
-    const stem = reviewStem(reviewPath)
-
-    return writeResponse(stem, render(response), nextResponseNumber(stem))
+        answerSpec(reviewDir, review, who, content) :
+        answerCode(reviewDir, review, who, content)
+    return writeResponse(
+        reviewDir,
+        JSON.stringify(response, null, 4) + '\n',
+        nextResponseNumber(reviewDir))
 }
 
 type SavedMeta = Omit<ResponseMetadata, 'commit'|'createdAt'>
@@ -272,28 +205,24 @@ function specChanged (
     return sha256(bytes) !== hash
 }
 
-function specResponse (
+function answerSpec (
     reviewDir:string,
     review:SpecReviewFile,
-    { review: name, ...who }:SavedMeta,
-    { responses }:ResponseContent
+    who:SavedMeta,
+    content:ResponseContent
 ):ResponseFile {
-    return {
-        spec: review.spec,
-        review: name,
+    return specResponse(review, {
         ...who,
         commit: headCommit(
             path.dirname(path.resolve(reviewDir, review.spec))),
-        createdAt: now(),
-        specChanged: specChanged(reviewDir, review.spec, review.specSha256),
-        responses
-    }
+        createdAt: now()
+    }, specChanged(reviewDir, review.spec, review.specSha256), content)
 }
 
 function answerCode (
     reviewDir:string,
     review:CodeReviewFile,
-    meta:SavedMeta,
+    who:SavedMeta,
     content:ResponseContent
 ):ResponseFile {
     const codePath = path.resolve(reviewDir, review.code)
@@ -305,7 +234,7 @@ function answerCode (
     }
     const { isDir, codeChanged } = compared
     return codeResponse(review, {
-        ...meta,
+        ...who,
         commit: headCommit(isDir ? codePath : path.dirname(codePath)),
         createdAt: now()
     }, {

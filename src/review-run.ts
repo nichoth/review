@@ -1,0 +1,172 @@
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import type { parseReviewArgs } from './args.ts'
+import { CommandError } from './command.ts'
+import { configSettings, ConfigError, type ReviewConfig } from './config.ts'
+import { resolve, ResolveError, type Resolved } from './resolve.ts'
+import {
+    getAdapter,
+    isOnPath,
+    type HarnessAdapter
+} from './harness/index.ts'
+import { personaAnswerSchema, type Persona } from './schema.ts'
+import { createReviewDir, removeIfEmpty } from './files.ts'
+import {
+    isSpecTarget,
+    readTarget,
+    runMeta,
+    TargetError,
+    writePersonaFile,
+    writeReviewFile,
+    type Target
+} from './review-directory.ts'
+import { collect, runPanel, type PersonaRun } from './panel.ts'
+import { createProgress, type ProgressDisplay } from './progress.ts'
+
+export interface ReviewRun {
+    // The Target as it was given, for the Progress Display.
+    name:string;
+    target:Target;
+    resolved:Resolved;
+    adapter:HarnessAdapter;
+}
+
+/**
+ * Turn the arguments and the Review Config into a run of the reviewer.
+ * Nothing is written and no harness is started.
+ */
+export function preflightReview (
+    args:ReturnType<typeof parseReviewArgs>,
+    config:ReviewConfig|undefined
+):ReviewRun {
+    let settings
+    try {
+        settings = configSettings(args, config, 'reviewer')
+    } catch (err) {
+        if (err instanceof ConfigError) throw new CommandError(err.message)
+        throw err
+    }
+    // `--code` asserts what the path is inferred to be; it never forces it.
+    if (args.code && isSpecTarget(path.resolve(args.file))) {
+        throw new CommandError(
+            `--code was given, but ${args.file} is a spec`)
+    }
+    let target
+    try {
+        target = readTarget(args.file, args)
+    } catch (err) {
+        if (err instanceof TargetError) throw new CommandError(err.message)
+        throw err
+    }
+
+    let resolved
+    try {
+        resolved = resolve(settings)
+    } catch (err) {
+        if (err instanceof ResolveError) throw new CommandError(err.message)
+        throw err
+    }
+    const adapter = getAdapter(resolved.harness)
+    if (!adapter) {
+        throw new CommandError(`unknown harness: ${resolved.harness}`)
+    }
+    if (!isOnPath(adapter.bin)) {
+        throw new CommandError(`${adapter.bin} was not found on PATH`)
+    }
+
+    return { name: args.file, target, resolved, adapter }
+}
+
+/**
+ * Write a review directory and print it, relative to the cwd.
+ * Returns the directory.
+ */
+export async function runReview (run:ReviewRun):Promise<string> {
+    const { folder } = run.target
+    let reviewDir:string
+    try {
+        reviewDir = createReviewDir(folder)
+    } catch {
+        throw new CommandError('cannot create a review directory in: ' +
+            path.relative(process.cwd(), folder))
+    }
+    // However the run ends from here, an empty directory is not left.
+    process.on('exit', () => removeIfEmpty(reviewDir))
+    const progress = createProgress({
+        action: 'Reviewing',
+        name: run.name,
+        harness: run.adapter.name,
+        model: run.resolved.model,
+        effort: run.resolved.effort
+    })
+    // A signal ends the process without `exit`. On a terminal the Progress
+    // Display's handler, added first, exits and the one above does the work.
+    // Off one, remove the directory and let the signal take its course.
+    const onSignal = (signal:NodeJS.Signals) => {
+        removeIfEmpty(reviewDir)
+        process.kill(process.pid, signal)
+    }
+    const signals = ['SIGINT', 'SIGTERM'] as const
+    for (const signal of signals) process.once(signal, onSignal)
+    try {
+        await writeReview(run, reviewDir, progress)
+    } finally {
+        // A later step in this process must not inherit them.
+        for (const signal of signals) process.off(signal, onSignal)
+    }
+    process.stdout.write(`${path.relative(process.cwd(), reviewDir)}\n`)
+    return reviewDir
+}
+
+// Run the panel, then write its Persona files and the Review File.
+async function writeReview (
+    { target, resolved, adapter }:ReviewRun,
+    reviewDir:string,
+    progress:ProgressDisplay
+):Promise<void> {
+    const failedLog = (persona:Persona) =>
+        path.join(reviewDir, `${persona}.failed.log`)
+    const req = {
+        model: resolved.model,
+        effort: resolved.effort,
+        schema: personaAnswerSchema
+    }
+    // Shared by the Persona files and the Review File of this run.
+    const meta = runMeta(target, { ...resolved, harness: adapter.name })
+    // Written as each Persona ends, so a later failure or an interrupt
+    // does not lose it.
+    const keep = ({ persona, result }:PersonaRun) => {
+        if (result.ok) {
+            writePersonaFile(reviewDir, meta, result.value)
+        } else if (result.validation) {
+            fs.writeFileSync(
+                failedLog(persona), result.raw, { flag: 'wx' })
+        }
+    }
+    const runs = await runPanel(
+        adapter,
+        req,
+        target.isSpec ? 'spec' : 'code',
+        target.path,
+        target.isSpec ? target.dir : process.cwd(),
+        progress,
+        keep,
+        target.against?.path)
+    const panel = collect(runs)
+    progress.finish(panel.ok)
+    if (!panel.ok) {
+        for (const persona of panel.invalid) {
+            const log = path.relative(process.cwd(), failedLog(persona))
+            process.stderr.write(`raw output kept in ${log}\n`)
+        }
+        throw new CommandError(`${panel.error}\nno review was written in ` +
+            path.relative(process.cwd(), reviewDir))
+    }
+
+    const problems =
+        writeReviewFile(reviewDir, target, meta, panel.answers)
+    if (problems.length) {
+        throw new CommandError(
+            `invalid review file:\n${problems.join('\n')}`)
+    }
+}

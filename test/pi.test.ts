@@ -3,33 +3,23 @@ import * as assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { installFakeHarness } from './helpers/fake-harness.ts'
+import { panelOf } from './helpers/answers.ts'
 import { REVIEW_BIN, runBin, tempDir } from './helpers/run.ts'
 
-const CONTENT = {
-    summary: 'The spec is thin.',
-    findings: [{
-        id: 'F-001',
-        title: 'No error handling',
-        severity: 'high',
-        description: 'Failure paths are not described.',
-        evidence: ['auth.md:3'],
-        recommendation: 'Describe failures.'
-    }]
-}
 const MODEL = 'tiiny/RadixArk/DaisyRose-27B-Turbo'
 
 function setup () {
     const dir = tempDir()
     fs.writeFileSync(path.join(dir, 'auth.md'), '# Auth\n')
     const harness = installFakeHarness(dir, 'pi', {
-        outputs: [JSON.stringify(CONTENT)]
+        personas: panelOf()
     })
     const run = (args:string[]) => runBin(REVIEW_BIN, args, {
         cwd: dir,
         pathDirs: [harness.dir]
     })
     const review = () => JSON.parse(fs.readFileSync(
-        path.join(dir, 'auth.review-1.json'), 'utf8'))
+        path.join(dir, 'auth', 'review_01', 'review.json'), 'utf8'))
     return { dir, harness, run, review }
 }
 

@@ -9,6 +9,8 @@ const root = path.resolve(
 
 export const REVIEW_BIN = path.join(root, 'dist', 'cli', 'review.js')
 export const RESPOND_BIN = path.join(root, 'dist', 'cli', 'respond.js')
+export const REVIEWRESPOND_BIN =
+    path.join(root, 'dist', 'cli', 'reviewrespond.js')
 
 export function tempDir ():string {
     return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'review-')))
@@ -20,6 +22,19 @@ export interface RunResult {
     stderr:string;
 }
 
+export interface EnvOptions {
+    pathDirs?:string[];
+    isolate?:boolean;
+}
+
+// The environment of a child, with `pathDirs` first on the search path.
+export function childEnv (opts:EnvOptions):NodeJS.ProcessEnv {
+    const base = opts.isolate ? '' : (process.env['PATH'] ?? '')
+    const searchPath = [...(opts.pathDirs ?? []), base]
+        .filter(Boolean).join(path.delimiter)
+    return { ...process.env, PATH: searchPath }
+}
+
 /**
  * Run a built bin as a child process.
  * `pathDirs` go first on the search path, ahead of the real one unless
@@ -28,14 +43,11 @@ export interface RunResult {
 export function runBin (
     bin:string,
     args:string[],
-    opts:{ cwd:string, pathDirs?:string[], isolate?:boolean }
+    opts:{ cwd:string }&EnvOptions
 ):RunResult {
-    const base = opts.isolate ? '' : (process.env['PATH'] ?? '')
-    const searchPath = [...(opts.pathDirs ?? []), base]
-        .filter(Boolean).join(path.delimiter)
     const res = spawnSync(process.execPath, [bin, ...args], {
         cwd: opts.cwd,
-        env: { ...process.env, PATH: searchPath },
+        env: childEnv(opts),
         encoding: 'utf8'
     })
     return {

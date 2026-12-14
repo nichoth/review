@@ -15,6 +15,10 @@ You are read-only. Do not edit any file, and do not run commands that
 change anything. This includes not running tests, linters or type
 checkers.
 
+Each Finding has an `id`, the `persona` that reported it, a `severity`
+(`critical`, `warning` or `info`), a `file` and `line` (either may be
+`null`), a `title`, a `detail`, a `fix` (may be `null`) and `evidence`.
+
 For every Finding in the review, decide a Verdict:
 
 - `confirmed`: the Finding is right.
@@ -30,7 +34,7 @@ Reply with a single JSON object and nothing else, in this shape:
 ```json
 {
   "responses": [{
-    "id": "F-001",
+    "id": "AUD-001",
     "verdict": "confirmed|partly-confirmed|rejected|needs-info",
     "reasoning": "why you reached this verdict",
     "evidence": ["path:line"],

@@ -1,10 +1,6 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
-function escapeRegExp (s:string):string {
-    return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
 /**
  * Path of a spec without its extension, e.g. `docs/auth.md` -> `docs/auth`.
  */
@@ -31,38 +27,27 @@ export function codeStem (codePath:string, outDir:string):string {
     return path.join(outDir, path.basename(codePath))
 }
 
+// The name of a review directory in a Target folder.
+export const REVIEW_DIR_NAME = /^review_(\d+)$/
+
 /**
- * One more than the highest `<stem>.review-<n>.json` in the directory.
+ * Create `review_<NN>` in a Target folder, one past the highest there.
+ * The create is exclusive, and if the name is taken the next number is
+ * tried, so two runs never share a review directory.
+ * Returns its path.
  */
-export function nextReviewNumber (stem:string):number {
-    const dir = path.dirname(stem)
-    const base = path.basename(stem)
-    const re = new RegExp(`^${escapeRegExp(base)}\\.review-(\\d+)\\.json$`)
+export function createReviewDir (folder:string):string {
+    fs.mkdirSync(folder, { recursive: true })
     let max = 0
-    for (const name of fs.readdirSync(dir)) {
-        const m = re.exec(name)
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        const m = entry.isDirectory() && REVIEW_DIR_NAME.exec(entry.name)
         if (m) max = Math.max(max, Number(m[1]))
     }
-    return max + 1
-}
-
-/**
- * Write `<stem>.review-<n>.json` without ever overwriting a file.
- * The create is exclusive, and if the name is taken the next number is
- * tried, starting from `start`. `render` gets the number that won, so
- * the content can name it.
- * Returns the path written.
- */
-export function writeNumbered (
-    stem:string,
-    render:(n:number) => string,
-    start:number = nextReviewNumber(stem)
-):string {
-    for (let n = start; ; n++) {
-        const file = `${stem}.review-${n}.json`
+    for (let n = max + 1; ; n++) {
+        const dir = path.join(folder, `review_${String(n).padStart(2, '0')}`)
         try {
-            fs.writeFileSync(file, render(n), { flag: 'wx' })
-            return file
+            fs.mkdirSync(dir)
+            return dir
         } catch (err) {
             if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue
             throw err
@@ -71,47 +56,25 @@ export function writeNumbered (
 }
 
 /**
- * Keep raw output that failed validation as `<stem>.review-<n>.failed.log`,
- * using the number the review would have had. The create is exclusive; if
- * the name is taken the next number is tried.
- * Returns the path written.
+ * Remove a review directory that nothing was written in, and the Target
+ * folder if that leaves it empty. Anything with contents stays.
  */
-export function writeFailedLog (
-    stem:string,
-    raw:string,
-    start:number
-):string {
-    for (let n = start; ; n++) {
-        const file = `${stem}.review-${n}.failed.log`
-        try {
-            fs.writeFileSync(file, raw, { flag: 'wx' })
-            return file
-        } catch (err) {
-            if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue
-            throw err
-        }
+export function removeIfEmpty (reviewDir:string):void {
+    try {
+        fs.rmdirSync(reviewDir)
+        fs.rmdirSync(path.dirname(reviewDir))
+    } catch {
+        // Not empty. This also runs on exit, where nothing may throw.
     }
 }
 
 /**
- * Review path without its `.json` extension, the stem that response
- * files hang off: `docs/auth.review-1.json` -> `docs/auth.review-1`.
+ * One more than the highest `response_<m>.json` in a review directory.
  */
-export function reviewStem (reviewPath:string):string {
-    return reviewPath.replace(/\.json$/, '')
-}
-
-/**
- * One more than the highest `<review stem>.response-<m>.json`.
- */
-export function nextResponseNumber (stem:string):number {
-    const dir = path.dirname(stem)
-    const base = path.basename(stem)
-    const re = new RegExp(
-        `^${escapeRegExp(base)}\\.response-(\\d+)\\.json$`)
+export function nextResponseNumber (reviewDir:string):number {
     let max = 0
-    for (const name of fs.readdirSync(dir)) {
-        const m = re.exec(name)
+    for (const name of fs.readdirSync(reviewDir)) {
+        const m = /^response_(\d+)\.json$/.exec(name)
         if (m) max = Math.max(max, Number(m[1]))
     }
     return max + 1
@@ -119,13 +82,13 @@ export function nextResponseNumber (stem:string):number {
 
 function writeExclusive (
     name:(n:number) => string,
-    render:(n:number) => string,
+    content:string,
     start:number
 ):string {
     for (let n = start; ; n++) {
         const file = name(n)
         try {
-            fs.writeFileSync(file, render(n), { flag: 'wx' })
+            fs.writeFileSync(file, content, { flag: 'wx' })
             return file
         } catch (err) {
             if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue
@@ -134,25 +97,31 @@ function writeExclusive (
     }
 }
 
-/**
- * Write `<review stem>.response-<m>.json`, never overwriting.
- */
-export function writeResponse (
-    stem:string,
-    render:(m:number) => string,
-    start:number
-):string {
-    return writeExclusive(m => `${stem}.response-${m}.json`, render, start)
+function responsePath (reviewDir:string, m:number, ext:string):string {
+    const name = `response_${String(m).padStart(2, '0')}${ext}`
+    return path.join(reviewDir, name)
 }
 
 /**
- * Keep raw output as `<review stem>.response-<m>.failed.log`.
+ * Write `response_<MM>.json` into a review directory, never overwriting.
+ */
+export function writeResponse (
+    reviewDir:string,
+    content:string,
+    start:number
+):string {
+    return writeExclusive(
+        m => responsePath(reviewDir, m, '.json'), content, start)
+}
+
+/**
+ * Keep raw output as `response_<MM>.failed.log` in a review directory.
  */
 export function writeResponseFailedLog (
-    stem:string,
+    reviewDir:string,
     raw:string,
     start:number
 ):string {
     return writeExclusive(
-        m => `${stem}.response-${m}.failed.log`, () => raw, start)
+        m => responsePath(reviewDir, m, '.failed.log'), raw, start)
 }

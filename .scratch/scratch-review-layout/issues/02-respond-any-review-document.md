@@ -54,7 +54,7 @@ naming (e.g. `src/review-folder.ts`), a new markdown renderer for
 front matter helper under `test/helpers/`, `AGENTS.md` lines this makes
 false.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] `respond feedback.md` writes `.scratch/review/feedback.md/response.md`
       under the cwd, whose front matter `input` resolves to the input

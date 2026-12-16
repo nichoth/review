@@ -38,11 +38,11 @@ ADR superseded.
 `ADR-008-*`, `ADR-009-*`, `ADR-010-*`, `ADR-014-*`, `ADR-015-*` and
 `ADR-016-*`.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Every decision listed above is recorded in a new ADR with its
+- [x] Every decision listed above is recorded in a new ADR with its
       context, the decision and the alternatives the spec rejected
-- [ ] Each older ADR whose decision changes names the ADR that
+- [x] Each older ADR whose decision changes names the ADR that
       supersedes or amends it, and `docs/adr/INDEX.md` lists the new
       ADRs and the new notes
-- [ ] No code or test changes
+- [x] No code or test changes

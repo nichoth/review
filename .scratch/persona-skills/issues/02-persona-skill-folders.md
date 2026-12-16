@@ -52,19 +52,19 @@ See `.scratch/persona-skills/spec.md`, "Persona Skill folders" and
 script if it lives in a file), a new test such as
 `test/persona-skills.test.ts`, `AGENTS.md`.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each Persona Skill folder holds a `SKILL.md` and the four copied
+- [x] Each Persona Skill folder holds a `SKILL.md` and the four copied
       files
-- [ ] A test (Seam 3) reads each Persona Skill folder and finds every
+- [x] A test (Seam 3) reads each Persona Skill folder and finds every
       copied file byte-identical to its source under
       `skills/review/personas/`. It fails after a one-byte edit to a
       copy. Check this, then revert the edit.
-- [ ] The same test checks that each `SKILL.md` front matter `name`
+- [x] The same test checks that each `SKILL.md` front matter `name`
       equals its folder name
-- [ ] After a source prompt is edited, the npm script brings every
+- [x] After a source prompt is edited, the npm script brings every
       copy back in step and the test passes again
-- [ ] `npx skills add <local path to the repo> --skill auditor`, or
+- [x] `npx skills add <local path to the repo> --skill auditor`, or
       the CLI's list mode, finds `auditor`, `adversary` and
       `pragmatist`. Check by hand. There is no automated test for it.
-- [ ] `npm run lint` and `npm test` pass
+- [x] `npm run lint` and `npm test` pass

@@ -2,6 +2,9 @@
 
 **Date:** 2026-12-05
 
+Amended by [ADR-019](ADR-019-respond-takes-any-review-document.md): `review save` takes `--target` or `--response`
+(not `--review`), and `-o` names the Review Folder.
+
 Amended by [ADR-011](ADR-011-review-config-file.md): `init` also
 writes the Review Config, and `init --skills` installs only the skills.
 

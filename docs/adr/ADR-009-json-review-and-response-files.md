@@ -2,6 +2,11 @@
 
 **Date:** 2026-12-05
 
+Superseded by [ADR-017](ADR-017-markdown-is-the-only-output.md): markdown is the only output, and JSON exists
+only as the harness answer on its way in. The reason given here for
+rejecting two formats still holds. The file naming is also superseded by
+[ADR-018](ADR-018-review-root-and-review-folders.md).
+
 Supersedes the file format and naming parts of
 [ADR-005](ADR-005-one-review-per-run-numbered-file.md). One review per
 run and never overwriting still hold.

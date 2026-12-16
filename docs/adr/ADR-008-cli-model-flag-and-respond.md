@@ -2,6 +2,9 @@
 
 **Date:** 2026-12-05
 
+Amended by [ADR-019](ADR-019-respond-takes-any-review-document.md): `respond` takes any Review Document, and
+`--spec` is removed from it.
+
 Supersedes [ADR-002](ADR-002-cli-interface.md).
 
 Amended by [ADR-011](ADR-011-review-config-file.md): `-m` is optional

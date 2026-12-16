@@ -2,6 +2,11 @@
 
 **Date:** 2026-12-08
 
+Amended by [ADR-020](ADR-020-review-hash.md): the digest stays as a record with new
+exclusions, the code-changed and spec-changed checks are dropped, and
+`review hash` prints the digest. The output location is further
+superseded by [ADR-018](ADR-018-review-root-and-review-folders.md).
+
 The output location details are superseded by
 [ADR-015](ADR-015-review-directories.md): a review is a directory in a Target
 folder, not a file beside its Spec or in `./.scratch`. When the output

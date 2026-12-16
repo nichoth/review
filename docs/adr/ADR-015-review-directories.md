@@ -2,6 +2,11 @@
 
 **Date:** 2026-12-12
 
+Superseded in part: [ADR-017](ADR-017-markdown-is-the-only-output.md) replaces the JSON files, [ADR-018](ADR-018-review-root-and-review-folders.md)
+replaces the numbered layout and the rule that nothing is replaced, and
+[ADR-019](ADR-019-respond-takes-any-review-document.md) replaces the `respond` input and the one-answer-per-id check.
+The digest exclusions are amended by [ADR-020](ADR-020-review-hash.md).
+
 Supersedes the file naming of
 [ADR-005](ADR-005-one-review-per-run-numbered-file.md) and
 [ADR-009](ADR-009-json-review-and-response-files.md), the output location

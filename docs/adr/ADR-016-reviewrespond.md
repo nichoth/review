@@ -2,6 +2,9 @@
 
 **Date:** 2026-12-14
 
+Amended by [ADR-018](ADR-018-review-root-and-review-folders.md): both steps write to one Review Folder, named by
+`-o`.
+
 Amends [ADR-008](ADR-008-cli-model-flag-and-respond.md), with a third
 command of a different shape, and
 [ADR-011](ADR-011-review-config-file.md), with a command that requires the

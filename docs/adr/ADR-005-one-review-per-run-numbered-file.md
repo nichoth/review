@@ -4,6 +4,10 @@
 
 **Date:** 2026-12-05
 
+Superseded by [ADR-018](ADR-018-review-root-and-review-folders.md) for numbering and never replacing: a
+re-review now replaces its Review Folder under `.scratch/review/`. The
+file format is superseded by [ADR-017](ADR-017-markdown-is-the-only-output.md).
+
 Amended by [ADR-013](ADR-013-three-personas-review-code.md) and
 [ADR-014](ADR-014-code-review-output-and-digest.md): one run still writes
 one Review File, though a code review starts the harness three times, once

@@ -14,7 +14,7 @@ task at hand. See [the glossary](../GLOSSARY.md) for terms.
 | [ADR-007](ADR-007-expand-model-aliases.md) | Expect full model IDs and expand bare aliases | 2026-12-05 |
 | [ADR-008](ADR-008-cli-model-flag-and-respond.md) | CLI interface: `<file> [harness] -m <model>`, shared by `review` and `respond` (amended by ADR-011, ADR-015, ADR-016 and ADR-019) | 2026-12-05 |
 | [ADR-009](ADR-009-json-review-and-response-files.md) | Reviews and responses are single JSON files (amended by ADR-012, ADR-013 and ADR-014, file naming superseded by ADR-015, superseded by ADR-017) | 2026-12-05 |
-| [ADR-010](ADR-010-skills-installed-by-init.md) | Skills are installed by `review init`, and finish through `review save` (amended by ADR-011, ADR-012, ADR-013, ADR-015 and ADR-019) | 2026-12-05 |
+| [ADR-010](ADR-010-skills-installed-by-init.md) | Skills are installed by `review init`, and finish through `review save` (amended by ADR-011, ADR-012, ADR-013, ADR-015, ADR-019 and ADR-021) | 2026-12-05 |
 | [ADR-011](ADR-011-review-config-file.md) | Project defaults live in a Review Config, `.review.json`, written by `review init` (amended by ADR-016) | 2026-12-05 |
 | [ADR-012](ADR-012-code-is-a-target.md) | Code is a Target, inferred from the path | 2026-12-08 |
 | [ADR-013](ADR-013-three-personas-review-code.md) | Code is reviewed by three Personas, all or nothing (partly superseded by ADR-015) | 2026-12-08 |
@@ -25,3 +25,4 @@ task at hand. See [the glossary](../GLOSSARY.md) for terms.
 | [ADR-018](ADR-018-review-root-and-review-folders.md) | Everything goes under the Review Root, one replaceable Review Folder per Target, with ownership and a lock | 2026-12-16 |
 | [ADR-019](ADR-019-respond-takes-any-review-document.md) | `respond` takes any Review Document, ids are optional, and `review save` takes `--target` or `--response` | 2026-12-16 |
 | [ADR-020](ADR-020-review-hash.md) | The digest stays as a record, the changed checks are dropped, and `review hash` prints it | 2026-12-16 |
+| [ADR-021](ADR-021-persona-skills.md) | The Personas are also installable skills, and `review save` takes one Persona Answer (amends ADR-010) | 2026-12-16 |

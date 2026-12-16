@@ -2,6 +2,10 @@
 
 **Date:** 2026-12-05
 
+Amended by [ADR-021](ADR-021-persona-skills.md): `init` installs five
+skills (`review`, `respond`, `auditor`, `adversary`, `pragmatist`), and
+`review save` also takes one Persona Answer.
+
 Amended by [ADR-019](ADR-019-respond-takes-any-review-document.md): `review save` takes `--target` or `--response`
 (not `--review`), and `-o` names the Review Folder.
 

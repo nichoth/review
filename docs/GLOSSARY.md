@@ -116,6 +116,14 @@ and gaps in a Spec), Adversary (security and abuse) and Pragmatist
 (maintainability and feasibility). See
 [ADR-015](adr/ADR-015-review-directories.md).
 
+**Persona Skill** -- The installable skill for one Persona (`auditor`,
+`adversary` or `pragmatist`), which reviews a Target through that
+Persona's lane only. See [ADR-021](adr/ADR-021-persona-skills.md).
+
+**Persona Answer** -- The JSON one Persona produces, as `rules.md`
+describes it, before ids are added: a verdict, a summary and Findings.
+See [ADR-021](adr/ADR-021-persona-skills.md).
+
 **Model** -- The LLM that does the review, named by its full model ID
 (e.g. `claude-opus-5-5`). Required.
 

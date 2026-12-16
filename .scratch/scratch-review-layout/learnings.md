@@ -26,3 +26,28 @@ Tests were written together with the code, all 10 pass.
 Removed two file-input cases from respond.test.ts 'bad inputs' (a file is now a valid Review Document).
 
 ---
+<!-- redeye:entry ticket=scratch-review-layout:3 attempt=1 outcome=done -->
+## 2026-12-16 15:55 -- scratch-review-layout/03 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $2.07. Checked items: none.
+
+### Agent notes
+# Ticket 03 notes
+
+Implemented: Review Folder `.scratch/review/<base name>/` (or `-o`, now the
+folder itself, short flag added to review/save/reviewrespond parsers).
+Persona `.md` files from `runPanel` onRun, `README.md` last, plus bridge
+`review.json` (removed in ticket 08). New: `src/review-markdown.ts`,
+`claimFolder`/`releaseFolder`/`digestSkips` in `src/review-folder.ts`,
+`test/review-folder.test.ts`, `test/helpers/markdown-links.ts`.
+`snapshotDirectory(dir, skip[])` now takes folders to skip. `compareCode`
+skips the Review Root and the review folder. Removed numbering helpers in
+`src/files.ts`.
+
+Decisions: ownership counts `target` and `input` front matter keys of any
+.md file. A folder that holds the Target or cwd is refused (-o . would
+empty it). Tests of removed behavior (review numbers, `--out` naming the
+Target itself) were deleted or rewritten. Project README not updated (a
+later docs ticket); SKILL.md and AGENTS.md updated.
+
+---

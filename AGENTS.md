@@ -68,7 +68,15 @@ Single-context layout. See `docs/agents/domain.md`.
 * A harness that wants the schema as a file (codex) writes a temp file
   in `buildArgs` and removes it on process exit. Use `-c` overrides for
   harness settings that have no flag.
-* `respond` takes a review directory and reads its `review.json`. Response
+* `respond` on a file (not a directory) answers any Review Document: it
+  writes `.scratch/review/<base name>/response.md` (or `-o <folder>`),
+  rendered from the JSON answer (`src/response-markdown.ts`) and never
+  kept as JSON. Front matter is `src/front-matter.ts`; tests read it with
+  `test/helpers/front-matter.ts` (`test/respond-document.test.ts`). The
+  prompt is `skills/respond/document-prompt.md`; the schema and
+  `validateDocumentResponse` check shape only. A directory input still
+  takes the old path below until it is removed.
+* `respond` on a review directory takes a review directory and reads its `review.json`. Response
   files go beside it: `response_<MM>.json` and
   `response_<MM>.failed.log` (`writeResponse`, `writeResponseFailedLog`
   in `src/files.ts`). `respond` validates the review with

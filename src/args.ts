@@ -29,10 +29,14 @@ function positionals (values:string[]) {
  * may take its model from the config file.
  */
 export function parseCommandArgs (argv:string[]) {
-    const parsed = parse(argv, COMMON_OPTIONS)
+    const parsed = parse(argv, {
+        ...COMMON_OPTIONS,
+        out: { type: 'string', short: 'o' }
+    })
     const { file, harness } = positionals(parsed.positionals)
-    const { model, effort } = parsed.values
-    return { file, harness, model, effort }
+    const { model, effort, out } = parsed.values
+    if (out === '') throw new UsageError('--out needs a folder')
+    return { file, harness, model, effort, out }
 }
 
 /**

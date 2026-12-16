@@ -372,3 +372,78 @@ export function validateResponseContent (
     }
     return errors
 }
+
+// One answer to a point of any Review Document.
+export interface DocumentResponse {
+    point:string;
+    id:string|null;
+    verdict:typeof VERDICTS[number];
+    reasoning:string;
+    evidence:string[];
+    action:string;
+}
+
+export interface DocumentResponseContent {
+    responses:DocumentResponse[];
+}
+
+export const documentResponseSchema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['responses'],
+    properties: {
+        responses: {
+            type: 'array',
+            items: {
+                type: 'object',
+                additionalProperties: false,
+                required: [
+                    'point', 'id', 'verdict', 'reasoning', 'evidence',
+                    'action'
+                ],
+                properties: {
+                    point: { type: 'string' },
+                    id: { type: ['string', 'null'] },
+                    verdict: { type: 'string', enum: VERDICTS },
+                    reasoning: { type: 'string' },
+                    evidence: { type: 'array', items: { type: 'string' } },
+                    action: { type: 'string' }
+                }
+            }
+        }
+    }
+} as const
+
+/**
+ * Check the shape of an answer to a Review Document. Ids are not checked
+ * against anything, and no answer is required.
+ */
+export function validateDocumentResponse (value:unknown):string[] {
+    if (!isObject(value)) return ['response must be an object']
+    const responses = value['responses']
+    if (!Array.isArray(responses)) return ['responses must be an array']
+    const errors:string[] = []
+    responses.forEach((r, i) => {
+        const at = `responses[${i}]`
+        if (!isObject(r)) {
+            errors.push(`${at} must be an object`)
+            return
+        }
+        const id = r['id']
+        if (id !== null && typeof id !== 'string') {
+            errors.push(`${at}.id must be a string or null`)
+        }
+        if (!(VERDICTS as readonly string[]).includes(r['verdict'] as string)) {
+            errors.push(`${at}.verdict must be one of ${VERDICTS.join(', ')}`)
+        }
+        for (const key of ['point', 'reasoning', 'action']) {
+            if (typeof r[key] !== 'string') {
+                errors.push(`${at}.${key} must be a string`)
+            }
+        }
+        if (!isStringArray(r['evidence'])) {
+            errors.push(`${at}.evidence must be an array of strings`)
+        }
+    })
+    return errors
+}

@@ -11,7 +11,10 @@ import {
     type HarnessAdapter
 } from './harness/index.ts'
 import {
+    documentResponseSchema,
     responseContentSchema,
+    validateDocumentResponse,
+    type DocumentResponseContent,
     validateResponseContent,
     validateReviewFile,
     type CodeReviewFile,
@@ -32,11 +35,15 @@ import {
     compareCode,
     specResponse
 } from './response.ts'
+import { renderResponse } from './response-markdown.ts'
+import { responseOwner, reviewFolder } from './review-folder.ts'
 import { runWithRetry } from './run.ts'
 import { createProgress } from './progress.ts'
 
 const PROMPT_PATH = fileURLToPath(
     new URL('../skills/respond/prompt.md', import.meta.url))
+const DOCUMENT_PROMPT_PATH = fileURLToPath(
+    new URL('../skills/respond/document-prompt.md', import.meta.url))
 const CODE_PROMPT_PATH = fileURLToPath(
     new URL('../skills/respond/code-prompt.md', import.meta.url))
 
@@ -119,7 +126,8 @@ export interface Responder {
  * or else the Review Config.
  */
 export function responderSettings (
-    args:Omit<ReturnType<typeof parseCommandArgs>, 'file'>,
+    args:Pick<ReturnType<typeof parseCommandArgs>,
+        'harness'|'model'|'effort'>,
     config:ReviewConfig|undefined
 ):ReturnType<typeof configSettings> {
     try {
@@ -241,5 +249,105 @@ export async function runResponse (
     const written = writeResponse(
         dir, JSON.stringify(response, null, 4) + '\n', start)
     process.stdout.write(`${path.relative(process.cwd(), written)}\n`)
+    return written
+}
+
+export interface DocumentInput {
+    // The Review Document as it was given, for the Progress Display.
+    name:string;
+    path:string;
+    folder:string;
+}
+
+/**
+ * Find the Review Document and the folder its response goes in. Fails
+ * before anything is written when the folder belongs to another input.
+ */
+export function readDocument (
+    name:string,
+    out:string|undefined
+):DocumentInput {
+    const docPath = path.resolve(name)
+    let isFile:boolean
+    try {
+        isFile = fs.statSync(docPath).isFile()
+    } catch {
+        throw new CommandError(`cannot read review document: ${name}`)
+    }
+    if (!isFile) {
+        throw new CommandError(`not a review document: ${name}`)
+    }
+    const folder = reviewFolder(name, out)
+    const owner = responseOwner(folder)
+    if (owner !== undefined && !sameFile(owner, docPath)) {
+        throw new CommandError(
+            `${path.relative(process.cwd(), folder)} holds a response to ` +
+            'another input; use -o <folder> to write somewhere else')
+    }
+    return { name, path: docPath, folder }
+}
+
+function sameFile (a:string, b:string):boolean {
+    const real = (p:string) => {
+        try {
+            return fs.realpathSync(p)
+        } catch {
+            return path.resolve(p)
+        }
+    }
+    return real(a) === real(b)
+}
+
+/**
+ * Answer a Review Document and write `response.md` into its folder,
+ * replacing any there. Prints the path, relative to the cwd.
+ */
+export async function runDocumentResponse (
+    { name, path: docPath, folder }:DocumentInput,
+    { resolved, adapter }:Responder
+):Promise<string> {
+    const prompt = `${fs.readFileSync(DOCUMENT_PROMPT_PATH, 'utf8')}\n` +
+        `Review document: ${docPath}\n`
+    const progress = createProgress({
+        action: 'Responding to',
+        name,
+        harness: adapter.name,
+        model: resolved.model,
+        effort: resolved.effort
+    })
+    const cwd = process.cwd()
+    const result = await runWithRetry<DocumentResponseContent>(adapter, {
+        model: resolved.model,
+        prompt,
+        effort: resolved.effort,
+        schema: documentResponseSchema
+    }, cwd, content => {
+        const errs = validateDocumentResponse(content)
+        return errs.length ?
+            { problems: errs } :
+            { value: content as DocumentResponseContent }
+    }, progress.reporter())
+    progress.finish(result.ok)
+    if (!result.ok) {
+        if (result.validation) {
+            fs.mkdirSync(folder, { recursive: true })
+            const log = path.join(folder, 'response.failed.log')
+            fs.writeFileSync(log, result.raw)
+            process.stderr.write(
+                `raw output kept in ${path.relative(cwd, log)}\n`)
+        }
+        throw new CommandError(result.error)
+    }
+    const text = renderResponse(path.relative(folder, docPath), {
+        model: resolved.model,
+        harness: adapter.name,
+        effort: resolved.effort,
+        commit: headCommit(path.dirname(docPath)),
+        createdAt: now()
+    }, result.value.responses)
+    fs.mkdirSync(folder, { recursive: true })
+    const written = path.join(folder, 'response.md')
+    fs.writeFileSync(written, text)
+    process.stdout.write(`${path.relative(cwd, written)}\n`)
     return written
 }

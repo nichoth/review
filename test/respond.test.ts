@@ -224,13 +224,6 @@ test('bad inputs exit non-zero before any spawn', () => {
             fs.rmSync(s.review)
             return REVIEW_DIR
         }],
-        ['the review.json itself', s => s.review],
-        ['an old-style Review File', s => {
-            const old = path.join(s.dir, 'docs', 'auth.review-1.json')
-            fs.writeFileSync(old,
-                JSON.stringify(reviewJson({ spec: 'auth.md' })))
-            return old
-        }],
         ['not json', s => {
             fs.writeFileSync(s.review, 'not json')
             return REVIEW_DIR

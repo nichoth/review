@@ -1,0 +1,28 @@
+<!-- redeye:entry ticket=scratch-review-layout:1 attempt=1 outcome=done -->
+## 2026-12-16 15:26 -- scratch-review-layout/01 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.34. Checked items: none.
+
+### Agent notes
+# Ticket 01 notes
+Docs only, so no test-first (a test of ADR prose would be brittle).
+Added ADR-017 (markdown only), ADR-018 (Review Root, replace, ownership,
+lock, reviewrespond -o), ADR-019 (respond any document, review save),
+ADR-020 (digest, review hash). Added notes to ADR-005/008/009/010/014/015/016
+and INDEX.md. No code changes.
+
+---
+<!-- redeye:entry ticket=scratch-review-layout:2 attempt=1 outcome=done -->
+## 2026-12-16 15:32 -- scratch-review-layout/02 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.62. Checked items: "`respond feedback.md` writes `.scratch/review/feedback.md/response.md` under the cwd, whose front matter `input` resolves to the input file, and prints its path", "`-o <folder>` writes `response.md` into that folder instead", "A second run overwrites `response.md`", "The front matter records `model`, `harness`, `effort`, `commit`, `createdAt` and a count for each Verdict that matches the answers", "An answer with `id: null`, and an answer with an empty `responses` array, are both accepted", "Invalid answers are retried with their errors in the next prompt (each bad fake answer breaks a different field), and a run that stays invalid writes `response.failed.log` and no `response.md`", "The prompt the fake harness records contains the input path", "A folder whose `response.md` has a different `input` fails before any harness starts, exits 1, writes nothing and stderr names `-o`", "A missing input file exits 1 before any harness starts", "Respond on an old review directory still behaves as before".
+
+### Agent notes
+Ticket 02: file input to respond writes response.md in .scratch/review/<name>/.
+New: src/front-matter.ts, src/review-folder.ts, src/response-markdown.ts,
+skills/respond/document-prompt.md, test/respond-document.test.ts,
+test/helpers/front-matter.ts. Directory input keeps old path (-o rejected there).
+Tests were written together with the code, all 10 pass.
+Removed two file-input cases from respond.test.ts 'bad inputs' (a file is now a valid Review Document).
+
+---

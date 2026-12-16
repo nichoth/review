@@ -29,7 +29,8 @@
     "version": "npm run toc && git add README.md",
     "postversion": "git push --follow-tags && npm publish",
     "prepublishOnly": "npm run build",
-    "toc": "markdown-toc --maxdepth 3 -i README.md"
+    "toc": "markdown-toc --maxdepth 3 -i README.md",
+    "personas": "node scripts/copy-personas.js"
   },
   "dependencies": {
     "@inquirer/prompts": "^8.8.2"

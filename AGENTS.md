@@ -238,3 +238,9 @@ Single-context layout. See `docs/agents/domain.md`.
   path), so test the error from the `reviewrespond:` prefix on.
 * The `bin` map is repeated in the root entry of `package-lock.json`;
   change it with `package.json`.
+* Persona prompts, `rules.md` and `NOTICE.md` are edited only under
+  `skills/review/personas/`. `skills/auditor/`, `skills/adversary/` and
+  `skills/pragmatist/` hold committed copies (`code.md`, `spec.md`,
+  `rules.md`, `NOTICE.md`) for `skills add`, which reads only a skill's own
+  folder. After any edit there, run `npm run personas` and commit the
+  copies; `test/persona-skills.test.ts` fails on drift. Never edit a copy.

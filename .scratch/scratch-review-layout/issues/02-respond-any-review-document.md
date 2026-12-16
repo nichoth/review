@@ -56,20 +56,20 @@ false.
 
 **Status:** ready-for-agent
 
-- [ ] `respond feedback.md` writes `.scratch/review/feedback.md/response.md`
+- [x] `respond feedback.md` writes `.scratch/review/feedback.md/response.md`
       under the cwd, whose front matter `input` resolves to the input
       file, and prints its path
-- [ ] `-o <folder>` writes `response.md` into that folder instead
-- [ ] A second run overwrites `response.md`
-- [ ] The front matter records `model`, `harness`, `effort`, `commit`,
+- [x] `-o <folder>` writes `response.md` into that folder instead
+- [x] A second run overwrites `response.md`
+- [x] The front matter records `model`, `harness`, `effort`, `commit`,
       `createdAt` and a count for each Verdict that matches the answers
-- [ ] An answer with `id: null`, and an answer with an empty
+- [x] An answer with `id: null`, and an answer with an empty
       `responses` array, are both accepted
-- [ ] Invalid answers are retried with their errors in the next prompt
+- [x] Invalid answers are retried with their errors in the next prompt
       (each bad fake answer breaks a different field), and a run that
       stays invalid writes `response.failed.log` and no `response.md`
-- [ ] The prompt the fake harness records contains the input path
-- [ ] A folder whose `response.md` has a different `input` fails before
+- [x] The prompt the fake harness records contains the input path
+- [x] A folder whose `response.md` has a different `input` fails before
       any harness starts, exits 1, writes nothing and stderr names `-o`
-- [ ] A missing input file exits 1 before any harness starts
-- [ ] Respond on an old review directory still behaves as before
+- [x] A missing input file exits 1 before any harness starts
+- [x] Respond on an old review directory still behaves as before

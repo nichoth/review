@@ -18,7 +18,7 @@ function setup () {
         pathDirs: [harness.dir]
     })
     const review = () => JSON.parse(fs.readFileSync(
-        path.join(dir, 'docs', 'auth', 'review_01', 'review.json'),
+        path.join(dir, '.scratch', 'review', 'auth.md', 'review.json'),
         'utf8'))
     return { dir, harness, run, review }
 }

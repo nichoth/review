@@ -3,7 +3,7 @@ import * as assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { createHash } from 'node:crypto'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { streamJson } from './helpers/stream-json.ts'
@@ -57,36 +57,43 @@ function setup (opts:FakeHarnessOptions = { personas: GOOD }) {
         cwd: dir,
         pathDirs: [harness.dir]
     })
-    const reviewDir = (n:number) =>
-        path.join(dir, '.scratch', 'run.ts', `review_0${n}`)
-    const reviewPath = (n:number) => path.join(reviewDir(n), 'review.json')
-    const read = (n:number) =>
+    // One Review Folder per Target, so there is no Review Number.
+    const reviewDir = (_n = 1) =>
+        path.join(dir, '.scratch', 'review', 'run.ts')
+    const reviewPath = (n = 1) => path.join(reviewDir(n), 'review.json')
+    const read = (n = 1) =>
         JSON.parse(fs.readFileSync(reviewPath(n), 'utf8'))
     return { dir, code, harness, run, reviewDir, reviewPath, read }
 }
 
 const ARGS = ['src/run.ts', '-m', 'claude-opus-5-5']
 
-test('writes a code review directory into .scratch under the cwd', () => {
+// review.json is a bridge for the old `respond`, until ticket 08.
+const PANEL_FILES = [
+    'README.md', 'adversary.md', 'auditor.md', 'pragmatist.md', 'review.json'
+]
+
+// What a folder holds, leaving out the lock of a run that is going.
+const held = (folder:string) =>
+    fs.readdirSync(folder).filter(name => name !== '.running').sort()
+
+test('writes a code Review Folder into the Review Root', () => {
     const { dir, run, reviewDir } = setup()
     const res = run(ARGS)
     assert.equal(res.status, 0, res.stderr)
     assert.deepEqual(
-        fs.readdirSync(path.join(dir, '.scratch')), ['run.ts'])
+        fs.readdirSync(path.join(dir, '.scratch')), ['review'])
     assert.deepEqual(
-        fs.readdirSync(path.join(dir, '.scratch', 'run.ts')), ['review_01'])
-    assert.deepEqual(fs.readdirSync(reviewDir(1)).sort(), [
-        'adversary.json', 'auditor.json', 'pragmatist.json', 'review.json'
-    ])
+        fs.readdirSync(path.join(dir, '.scratch', 'review')), ['run.ts'])
+    assert.deepEqual(fs.readdirSync(reviewDir()).sort(), PANEL_FILES)
 })
 
-test('a second run writes review_02 and leaves review_01 alone', () => {
-    const { run, reviewPath } = setup()
+test('a second run replaces the Review Folder', () => {
+    const { run, reviewDir } = setup()
     assert.equal(run(ARGS).status, 0)
-    const first = fs.readFileSync(reviewPath(1), 'utf8')
+    fs.writeFileSync(path.join(reviewDir(), 'stray.txt'), 'old')
     assert.equal(run(ARGS).status, 0)
-    assert.ok(fs.existsSync(reviewPath(2)))
-    assert.equal(fs.readFileSync(reviewPath(1), 'utf8'), first)
+    assert.deepEqual(fs.readdirSync(reviewDir()).sort(), PANEL_FILES)
 })
 
 test('runs each Persona once, from the cwd, as the reviewer', () => {
@@ -259,11 +266,11 @@ test('one failing Persona fails the run and keeps its raw output', () => {
     assert.notEqual(res.status, 0)
     assert.equal(harness.calls().length, 5)
     assert.deepEqual(fs.readdirSync(reviewDir(1)).sort(), [
-        'adversary.json', 'auditor.json', 'pragmatist.failed.log'
+        'adversary.md', 'auditor.md', 'pragmatist.failed.log'
     ])
     const log = path.join(reviewDir(1), 'pragmatist.failed.log')
     assert.equal(fs.readFileSync(log, 'utf8'), PRAGMATIST.severity)
-    assert.ok(res.stderr.includes(path.join('run.ts', 'review_01')))
+    assert.ok(res.stderr.includes(path.join('review', 'run.ts')))
 })
 
 test('markdown and text files are still reviewed as a Spec', () => {
@@ -277,12 +284,12 @@ test('markdown and text files are still reviewed as a Spec', () => {
         assert.equal(harness.calls().length, 3)
         assert.deepEqual(harness.cwds(), [docs, docs, docs])
         const review = JSON.parse(fs.readFileSync(
-            path.join(dir, 'docs', 'auth', 'review_01', 'review.json'),
+            path.join(dir, '.scratch', 'review', name, 'review.json'),
             'utf8'))
-        assert.equal(review.spec, `../../${name}`)
+        assert.equal(review.spec, `../../../docs/${name}`)
         assert.ok(review.specSha256)
         assert.ok(!('code' in review))
-        assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
+        assert.deepEqual(fs.readdirSync(docs), [name])
     }
 })
 
@@ -312,10 +319,11 @@ test('respond rejects a review with neither spec nor code', () => {
 test('--code on a code file writes the same review as without it', () => {
     const { run, read } = setup()
     assert.equal(run(ARGS).status, 0)
+    const first = read(1)
     const res = run([...ARGS, '--code'])
     assert.equal(res.status, 0, res.stderr)
-    const { createdAt: _first, ...plain } = read(1)
-    const { createdAt: _second, ...flagged } = read(2)
+    const { createdAt: _first, ...plain } = first
+    const { createdAt: _second, ...flagged } = read(1)
     assert.deepEqual(flagged, plain)
 })
 
@@ -324,9 +332,8 @@ test('--out writes the code review there, creating the directory', () => {
     const res = run([...ARGS, '--out', 'reviews'])
     assert.equal(res.status, 0, res.stderr)
     const review = JSON.parse(fs.readFileSync(
-        path.join(dir, 'reviews', 'run.ts', 'review_01', 'review.json'),
-        'utf8'))
-    assert.equal(review.code, '../../../src/run.ts')
+        path.join(dir, 'reviews', 'review.json'), 'utf8'))
+    assert.equal(review.code, '../src/run.ts')
     assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
 })
 
@@ -338,9 +345,9 @@ test('--out takes the failed log too', () => {
         }
     })
     assert.notEqual(run([...ARGS, '--out', 'a/b']).status, 0)
-    const written = path.join(dir, 'a', 'b', 'run.ts', 'review_01')
+    const written = path.join(dir, 'a', 'b')
     assert.deepEqual(fs.readdirSync(written).sort(), [
-        'adversary.json', 'auditor.json', 'pragmatist.failed.log'
+        'adversary.md', 'auditor.md', 'pragmatist.failed.log'
     ])
 })
 
@@ -366,7 +373,7 @@ test('reads each Persona review from a stream of events', () => {
     const res = run(ARGS)
     assert.equal(res.status, 0, res.stderr)
     assert.equal(res.stdout.trim(),
-        path.join('.scratch', 'run.ts', 'review_01'))
+        path.join('.scratch', 'review', 'run.ts'))
     assert.deepEqual(
         read(1).findings.map((f:{ title:string }) => f.title),
         ['a1', 'b1', 'c1'])
@@ -377,7 +384,7 @@ test('off a terminal, a code review prints only the path', () => {
     const res = run(ARGS)
     assert.equal(res.status, 0, res.stderr)
     assert.equal(res.stdout,
-        `${path.join('.scratch', 'run.ts', 'review_01')}\n`)
+        `${path.join('.scratch', 'review', 'run.ts')}\n`)
     assert.ok(!res.stderr.includes('\x1b'))
 })
 
@@ -396,7 +403,7 @@ test('on a terminal, a code review draws and writes its file', async () => {
         assert.ok(res.output.includes(name), name)
     }
     assert.ok(afterDisplay(res.output)
-        .includes(path.join('run.ts', 'review_01')))
+        .includes(path.join('review', 'run.ts')))
 })
 
 test('on a terminal, one failing Persona keeps its error', async () => {
@@ -502,11 +509,11 @@ test('a Persona whose harness exits non-zero keeps the others', () => {
     const res = run(ARGS)
     assert.notEqual(res.status, 0)
     assert.deepEqual(fs.readdirSync(reviewDir(1)).sort(),
-        ['auditor.json', 'pragmatist.json'])
-    assert.ok(res.stderr.includes(path.join('run.ts', 'review_01')))
+        ['auditor.md', 'pragmatist.md'])
+    assert.ok(res.stderr.includes(path.join('review', 'run.ts')))
 })
 
-test('the run after a partial panel leaves it as it was', () => {
+test('the run after a partial panel replaces it', () => {
     const { run, reviewDir } = setup({
         personas: {
             ...GOOD,
@@ -514,13 +521,10 @@ test('the run after a partial panel leaves it as it was', () => {
         }
     })
     assert.notEqual(run(ARGS).status, 0)
-    const contents = () => fs.readdirSync(reviewDir(1)).sort().map(name =>
-        [name, fs.readFileSync(path.join(reviewDir(1), name), 'utf8')])
-    const partial = contents()
+    assert.ok(held(reviewDir()).includes('pragmatist.failed.log'))
     const res = run(ARGS)
     assert.equal(res.status, 0, res.stderr)
-    assert.ok(fs.existsSync(path.join(reviewDir(2), 'review.json')))
-    assert.deepEqual(contents(), partial)
+    assert.deepEqual(held(reviewDir()), PANEL_FILES)
 })
 
 // Start `review` off a terminal and leave it running. It leads its own
@@ -560,10 +564,10 @@ test('a Persona file is written while others still run', async (t) => {
         holding: ['adversary', 'pragmatist']
     })
     const { child } = startReview(t, dir, harness.dir)
-    const file = path.join(reviewDir(1), 'auditor.json')
+    const file = path.join(reviewDir(1), 'auditor.md')
     await until(() => fs.existsSync(file) && harness.calls().length === 3)
     assert.equal(child.exitCode, null)
-    assert.deepEqual(fs.readdirSync(reviewDir(1)), ['auditor.json'])
+    assert.deepEqual(held(reviewDir()), ['auditor.md'])
 })
 
 // Ctrl-C on a terminal, once `ready` says so. The display repaints every
@@ -591,11 +595,12 @@ test('an interrupt keeps the finished Persona file', async () => {
         waitFor: 4,
         holding: ['adversary', 'pragmatist']
     })
-    const file = path.join(reviewDir(1), 'auditor.json')
+    const file = path.join(reviewDir(1), 'auditor.md')
     const res = await interruptWhen(dir, harness.dir,
         () => fs.existsSync(file))
     assert.equal(res.status, 130, res.error + res.output)
-    assert.deepEqual(fs.readdirSync(reviewDir(1)), ['auditor.json'])
+    // No lock is left behind either.
+    assert.deepEqual(fs.readdirSync(reviewDir()), ['auditor.md'])
 })
 
 test('an interrupt before any Persona ends leaves nothing', async () => {
@@ -603,7 +608,7 @@ test('an interrupt before any Persona ends leaves nothing', async () => {
     const res = await interruptWhen(dir, harness.dir,
         () => harness.calls().length === 3)
     assert.equal(res.status, 130, res.error + res.output)
-    assert.ok(!fs.existsSync(path.join(dir, '.scratch', 'run.ts')))
+    assert.ok(!fs.existsSync(path.join(dir, '.scratch', 'review', 'run.ts')))
 })
 
 test('a signal off a terminal leaves no empty directory', async (t) => {
@@ -615,6 +620,41 @@ test('a signal off a terminal leaves no empty directory', async (t) => {
         child.kill(signal)
         const [, killedBy] = await closed
         assert.equal(killedBy, signal)
-        assert.ok(!fs.existsSync(path.join(dir, '.scratch', 'run.ts')))
+        assert.ok(!fs.existsSync(path.join(dir, '.scratch', 'review', 'run.ts')))
     }
+})
+
+test('a second run of a Target that is running fails', async (t) => {
+    const { dir, harness, run, reviewDir } = setup({
+        personas: GOOD,
+        waitFor: 4,
+        holding: ['adversary', 'pragmatist']
+    })
+    const { child } = startReview(t, dir, harness.dir)
+    // The Auditor is done, so what the folder holds no longer changes.
+    await until(() => harness.calls().length === 3 &&
+        fs.existsSync(path.join(reviewDir(), '.running')) &&
+        fs.existsSync(path.join(reviewDir(), 'auditor.md')))
+    const before = fs.readdirSync(reviewDir()).sort()
+    const res = run(ARGS)
+    assert.equal(res.status, 1)
+    assert.equal(harness.calls().length, 3)
+    assert.match(res.stderr, /already running/)
+    // The first run keeps its folder and its lock.
+    assert.equal(child.exitCode, null)
+    assert.deepEqual(fs.readdirSync(reviewDir()).sort(), before)
+    assert.equal(
+        fs.readFileSync(path.join(reviewDir(), '.running'), 'utf8').trim(),
+        String(child.pid))
+})
+
+test('a lock left by a process that is gone is replaced', () => {
+    const { run, reviewDir } = setup()
+    // A pid that is no longer alive: a process that has ended.
+    const gone = spawnSync(process.execPath, ['-e', ''])
+    fs.mkdirSync(reviewDir(), { recursive: true })
+    fs.writeFileSync(path.join(reviewDir(), '.running'), `${gone.pid}\n`)
+    const res = run(ARGS)
+    assert.equal(res.status, 0, res.stderr)
+    assert.deepEqual(fs.readdirSync(reviewDir()).sort(), PANEL_FILES)
 })

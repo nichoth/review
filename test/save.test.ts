@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { installFakeHarness } from './helpers/fake-harness.ts'
 import { answerOf, envelope, found, panelOf } from './helpers/answers.ts'
+import { frontMatter } from './helpers/front-matter.ts'
 import { REVIEW_BIN, runBin, tempDir } from './helpers/run.ts'
 
 const SPEC_TEXT = '# Auth\n\nSome spec text.\n'
@@ -315,7 +316,7 @@ test('a spec response records the commit of the spec', () => {
     assert.equal(file.commit, git('rev-parse', 'HEAD'))
 })
 
-for (const out of [undefined, 'src', path.join('src', 'reviews')]) {
+for (const out of [undefined, path.join('src', 'reviews')]) {
     const where = out ?? '.scratch'
     test(`a response to a review kept in ${where} sees no change`, () => {
         const dir = tempDir()
@@ -403,37 +404,52 @@ function setupPanel () {
     }
     const save = (args:string[], answers = files) =>
         run(['save', ...answers, ...args])
-    // Every file of a review directory, without its time.
-    const contents = (reviewDir:string) => Object.fromEntries(
-        fs.readdirSync(path.join(dir, reviewDir)).sort().map(name => {
-            const { createdAt, ...rest } = JSON.parse(fs.readFileSync(
-                path.join(dir, reviewDir, name), 'utf8'))
-            assert.ok(!Number.isNaN(Date.parse(createdAt)))
-            return [name, rest]
+    // Every file of a Review Folder, without its time.
+    const contents = (folder:string) => Object.fromEntries(
+        fs.readdirSync(path.join(dir, folder)).sort().map(name => {
+            const text = fs.readFileSync(
+                path.join(dir, folder, name), 'utf8')
+            assert.ok(/"?createdAt"?: "/.test(text), name)
+            return [name, text.replace(/^\s*"?createdAt"?: .*\n/m, '')]
         }))
+    // review.json, the bridge for the old `respond`.
+    const reviewJson = (folder:string) => JSON.parse(fs.readFileSync(
+        path.join(dir, folder, 'review.json'), 'utf8'))
     const exists = (...parts:string[]) =>
         fs.existsSync(path.join(dir, ...parts))
-    return { dir, harness, temp, files, run, made, save, contents, exists }
+    return {
+        dir,
+        harness,
+        temp,
+        files,
+        run,
+        made,
+        save,
+        contents,
+        reviewJson,
+        exists
+    }
 }
 
 const PANEL_TARGETS:[string, string, string[]][] = [
-    ['a Spec', 'docs/auth.md', [path.join('docs', 'auth')]],
-    ['Code', 'src/run.ts', [path.join('.scratch', 'run.ts')]],
-    ['a directory', 'src', [path.join('.scratch', 'src')]]
+    ['a Spec', 'docs/auth.md', [path.join('.scratch', 'review', 'auth.md')]],
+    ['Code', 'src/run.ts', [path.join('.scratch', 'review', 'run.ts')]],
+    ['a directory', 'src', [path.join('.scratch', 'review', 'src')]]
 ]
 
 for (const [name, target, [folder]] of PANEL_TARGETS) {
     test(`a saved panel on ${name} matches what review writes`, () => {
         const { files, made, contents, harness } = setupPanel()
         const reviewed = made([target, ...MODEL])
+        const before = contents(reviewed)
         const calls = harness.calls().length
         const saved = made(
             ['save', ...files, '--target', target, ...MODEL])
-        assert.equal(reviewed, path.join(folder!, 'review_01'))
-        assert.equal(saved, path.join(folder!, 'review_02'))
-        assert.deepEqual(contents(saved), contents(reviewed))
+        assert.equal(reviewed, folder)
+        assert.equal(saved, folder)
+        assert.deepEqual(contents(saved), before)
         assert.deepEqual(Object.keys(contents(saved)), [
-            'adversary.json', 'auditor.json', 'pragmatist.json',
+            'README.md', 'adversary.md', 'auditor.md', 'pragmatist.md',
             'review.json'
         ])
         assert.equal(harness.calls().length, calls)
@@ -445,24 +461,27 @@ for (const [name, target] of PANEL_TARGETS) {
         const { files, made, save, contents } = setupPanel()
         const args = ['--target', target, ...MODEL]
         const first = made(['save', ...files, ...args])
+        const before = contents(first)
         const [auditor, adversary, pragmatist] = files
         const res = save(args, [pragmatist!, auditor!, adversary!])
         assert.equal(res.status, 0, res.stderr)
-        assert.deepEqual(contents(res.stdout.trim()), contents(first))
+        assert.deepEqual(contents(res.stdout.trim()), before)
     })
 }
 
 test('model, harness, effort and commit are recorded', () => {
-    const { dir, files, made, contents } = setupPanel()
+    const { dir, files, made } = setupPanel()
     const head = execFileSync('git', ['rev-parse', 'HEAD'],
         { cwd: dir, encoding: 'utf8' }).trim()
     const saved = made(['save', ...files, 'claude', '--target',
         'docs/auth.md', '-m', 'opus', '--effort', 'high'])
-    for (const file of Object.values(contents(saved))) {
-        assert.equal(file.model, 'claude-opus-5-5')
-        assert.equal(file.harness, 'claude')
-        assert.equal(file.effort, 'high')
-        assert.equal(file.commit, head)
+    for (const persona of ['auditor', 'adversary', 'pragmatist']) {
+        const file = frontMatter(fs.readFileSync(
+            path.join(dir, saved, `${persona}.md`), 'utf8'))
+        assert.equal(file['model'], 'claude-opus-5-5')
+        assert.equal(file['harness'], 'claude')
+        assert.equal(file['effort'], 'high')
+        assert.equal(file['commit'], head)
     }
 })
 
@@ -476,7 +495,6 @@ function refused (
     // Reported by the command, not thrown out of it.
     assert.ok(res.stderr.startsWith('review: '), res.stderr)
     assert.ok(!panel.exists('.scratch'))
-    assert.ok(!panel.exists('docs', 'auth'))
     assert.deepEqual(panel.harness.calls(), [])
     return res.stderr
 }
@@ -543,15 +561,16 @@ test('an empty directory is not saved', () => {
 })
 
 test('--spec with Code records the Spec as review does', () => {
-    const { files, made, contents } = setupPanel()
+    const { files, made, contents, reviewJson } = setupPanel()
     const args = ['--spec', 'docs/auth.md', ...MODEL]
     const reviewed = made(['src/run.ts', ...args])
+    const before = contents(reviewed)
     const saved = made(
         ['save', ...files, '--target', 'src/run.ts', ...args])
-    const file = contents(saved)['review.json']
+    const file = reviewJson(saved)
     assert.equal(file.spec, '../../../docs/auth.md')
     assert.equal(file.specSha256, sha(SPEC_TEXT))
-    assert.deepEqual(contents(saved), contents(reviewed))
+    assert.deepEqual(contents(saved), before)
 })
 
 test('a missing --spec writes nothing', () => {
@@ -559,28 +578,43 @@ test('a missing --spec writes nothing', () => {
 })
 
 for (const target of ['docs/auth.md', 'src/run.ts']) {
-    test(`--out holds the Target folder of ${target}`, () => {
+    test(`--out names the Review Folder of ${target}`, () => {
         const { files, made, contents, exists } = setupPanel()
         const args = ['--out', 'out/reviews', ...MODEL]
         const saved = made(['save', ...files, '--target', target, ...args])
-        const folder = path.basename(target, '.md')
-        assert.equal(saved,
-            path.join('out', 'reviews', folder, 'review_01'))
+        const before = contents(saved)
+        assert.equal(saved, path.join('out', 'reviews'))
         assert.ok(!exists('.scratch'))
-        assert.ok(!exists('docs', 'auth'))
-        assert.deepEqual(
-            contents(saved), contents(made([target, ...args])))
+        assert.deepEqual(contents(made([target, ...args])), before)
     })
 }
 
-for (const out of ['src', path.join('src', 'reviews')]) {
+test('a saved panel obeys the ownership rule, all or nothing', () => {
+    const { dir, files, run, save, exists } = setupPanel()
+    fs.mkdirSync(path.join(dir, 'other'))
+    fs.writeFileSync(path.join(dir, 'other', 'run.ts'), 'other\n')
+    const mine = ['--target', 'src/run.ts', ...MODEL]
+    assert.equal(save(mine).status, 0)
+    const folder = path.join(dir, '.scratch', 'review', 'run.ts')
+    const before = fs.readdirSync(folder).sort()
+    const res = run(['save', ...files, '--target', 'other/run.ts', ...MODEL])
+    assert.equal(res.status, 1, res.stdout)
+    assert.ok(res.stderr.includes('-o'), res.stderr)
+    assert.deepEqual(fs.readdirSync(folder).sort(), before)
+    const ok = run(['save', ...files, '--target', 'other/run.ts',
+        '-o', 'elsewhere', ...MODEL])
+    assert.equal(ok.status, 0, ok.stderr)
+    assert.ok(exists('elsewhere', 'README.md'))
+})
+
+for (const out of [path.join('src', 'reviews'), path.join('src', 'a', 'b')]) {
     test(`a directory saved into ${out} has review's digest`, () => {
-        const { files, made, contents } = setupPanel()
+        const { files, made, reviewJson } = setupPanel()
         const args = ['--out', out, ...MODEL]
         const save = ['save', ...files, '--target', 'src', ...args]
-        const first = contents(made(save))['review.json']
-        const reviewed = contents(made(['src', ...args]))['review.json']
-        const again = contents(made(save))['review.json']
+        const first = reviewJson(made(save))
+        const reviewed = reviewJson(made(['src', ...args]))
+        const again = reviewJson(made(save))
         assert.equal(typeof first.codeSha256, 'string')
         assert.equal(first.codeSha256, reviewed.codeSha256)
         assert.equal(again.codeSha256, reviewed.codeSha256)

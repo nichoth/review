@@ -103,7 +103,7 @@ test('files named init and save are reviewable as ./init', () => {
         assert.equal(res.status, 0, res.stderr)
         // No extension, so these are Code and go to `.scratch`.
         assert.ok(fs.existsSync(path.join(
-            dir, '.scratch', name, 'review_01', 'review.json')))
+            dir, '.scratch', 'review', name, 'review.json')))
     }
 })
 

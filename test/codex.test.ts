@@ -73,7 +73,8 @@ function setup () {
     const run = (args:string[]) => runBin(
         REVIEW_BIN, args, { cwd: dir, pathDirs: [harness.dir] })
     const review = () => JSON.parse(fs.readFileSync(
-        path.join(dir, 'auth', 'review_01', 'review.json'), 'utf8'))
+        path.join(dir, '.scratch', 'review', 'auth.md', 'review.json'),
+        'utf8'))
     return { dir, harness, run, review }
 }
 

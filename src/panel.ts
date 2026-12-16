@@ -23,7 +23,7 @@ function readPrompt (name:string):string {
 }
 
 // How a Persona is named in the Progress Display, summaries and errors.
-const LABELS:Record<Persona, string> = {
+export const LABELS:Record<Persona, string> = {
     auditor: 'Auditor',
     adversary: 'Adversary',
     pragmatist: 'Pragmatist'

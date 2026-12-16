@@ -1,14 +1,20 @@
 // The review directory, which `review` and `review save` both write.
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { codeStem, isSpecPath, specStem } from './files.ts'
+import { isSpecPath } from './files.ts'
 import {
     headCommit,
     now,
     sha256,
     snapshotDirectory
 } from './metadata.ts'
-import { merge, numbered } from './panel.ts'
+import { merge } from './panel.ts'
+import { digestSkips, reviewFolder } from './review-folder.ts'
+import {
+    renderPersonaFile,
+    renderReadme,
+    type RunFields
+} from './review-markdown.ts'
 import {
     validateReviewFile,
     type PersonaAnswer,
@@ -22,7 +28,7 @@ export interface Target {
     isSpec:boolean;
     // Where a commit is read from.
     dir:string;
-    // The Target folder, which holds its review directories.
+    // The Review Folder, which holds the files of its review.
     folder:string;
     // Null for a directory outside a git repo.
     hash:string|null;
@@ -49,16 +55,14 @@ export function readTarget (
     const targetPath = path.resolve(file)
     let isDir = false
     let isSpec = false
-    let outDir = ''
     let hash:string|null = null
     let empty = false
     try {
         isDir = isDirectory(targetPath)
         isSpec = isSpecTarget(targetPath)
-        outDir = path.resolve(
-            out ?? (isSpec ? path.dirname(targetPath) : '.scratch'))
         if (isDir) {
-            const snapshot = snapshotDirectory(targetPath, outDir)
+            const snapshot = snapshotDirectory(
+                targetPath, digestSkips(out))
             empty = snapshot.fileCount === 0
             hash = snapshot.sha256
         } else {
@@ -88,9 +92,7 @@ export function readTarget (
         path: targetPath,
         isSpec,
         dir: isDir ? targetPath : path.dirname(targetPath),
-        folder: isSpec ?
-            path.join(outDir, path.basename(specStem(targetPath))) :
-            codeStem(targetPath, outDir),
+        folder: reviewFolder(file, out),
         hash,
         against
     }
@@ -115,29 +117,41 @@ export function runMeta (
 export type RunMeta = ReturnType<typeof runMeta>
 
 // Never replaces a file.
-function writeJson (file:string, value:object):void {
-    fs.writeFileSync(
-        file, JSON.stringify(value, null, 4) + '\n', { flag: 'wx' })
-}
-
-export function writePersonaFile (
-    reviewDir:string,
-    meta:RunMeta,
-    answer:PersonaAnswer
-):void {
-    const { persona, verdict, summary } = answer
-    writeJson(path.join(reviewDir, `${persona}.json`), {
-        persona,
-        ...meta,
-        verdict,
-        summary,
-        findings: numbered(answer)
-    })
+function writeNew (file:string, text:string):void {
+    fs.writeFileSync(file, text, { flag: 'wx' })
 }
 
 /**
- * Write `review.json` from the three answers, given in Persona order.
- * Call it last, so a directory that has it holds a complete review.
+ * What every markdown file of one run records.
+ */
+function runFields (folder:string, target:Target, meta:RunMeta):RunFields {
+    const { against } = target
+    return {
+        target: path.relative(folder, target.path),
+        kind: target.isSpec ? 'spec' : 'code',
+        sha256: target.hash,
+        ...(against && {
+            spec: path.relative(folder, against.path),
+            specSha256: against.sha256
+        }),
+        ...meta
+    }
+}
+
+export function writePersonaFile (
+    folder:string,
+    target:Target,
+    meta:RunMeta,
+    answer:PersonaAnswer
+):void {
+    writeNew(path.join(folder, `${answer.persona}.md`),
+        renderPersonaFile(runFields(folder, target, meta), answer))
+}
+
+/**
+ * Write `README.md` and the bridge `review.json` from the three answers,
+ * given in Persona order. Call it last, so a folder that has a README
+ * holds a complete review.
  * Returns the problems that stopped it being written, if any.
  */
 export function writeReviewFile (
@@ -161,7 +175,10 @@ export function writeReviewFile (
     const review:ReviewFile = { ...reviewed, ...meta, ...merge(answers) }
     const problems = validateReviewFile(review)
     if (!problems.length) {
-        writeJson(path.join(reviewDir, 'review.json'), review)
+        writeNew(path.join(reviewDir, 'review.json'),
+            JSON.stringify(review, null, 4) + '\n')
+        writeNew(path.join(reviewDir, 'README.md'),
+            renderReadme(runFields(reviewDir, target, meta), answers))
     }
     return problems
 }

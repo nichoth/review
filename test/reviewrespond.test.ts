@@ -95,13 +95,14 @@ test('writes a review, then a response to it', () => {
     const res = run(['auth.md'])
     assert.equal(res.status, 0, res.stderr)
 
-    const reviewDir = path.join('auth', 'review_01')
+    const reviewDir = path.join('.scratch', 'review', 'auth.md')
     const response = path.join(reviewDir, 'response_01.json')
     assert.equal(res.stdout, `${reviewDir}\n${response}\n`)
     assert.deepEqual(fs.readdirSync(path.join(dir, reviewDir)).sort(), [
-        'adversary.json',
-        'auditor.json',
-        'pragmatist.json',
+        'README.md',
+        'adversary.md',
+        'auditor.md',
+        'pragmatist.md',
         'response_01.json',
         'review.json'
     ])
@@ -116,7 +117,7 @@ test('writes a review, then a response to it', () => {
 function nothingRan ({ dir, claude, codex }:ReturnType<typeof setup>) {
     assert.equal(claude.calls().length, 0)
     assert.equal(codex.calls().length, 0)
-    assert.ok(!fs.existsSync(path.join(dir, 'auth')))
+    assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
 }
 
 test('no Review Config fails and points to review init', () => {
@@ -156,7 +157,7 @@ test('--out is accepted', () => {
     const res = run(['auth.md', '--out', 'reviews'])
     assert.equal(res.status, 0, res.stderr)
     assert.ok(fs.existsSync(path.join(dir, res.stdout.split('\n')[0]!)))
-    assert.ok(res.stdout.startsWith(`reviews${path.sep}`), res.stdout)
+    assert.equal(res.stdout.split('\n')[0], 'reviews')
 })
 
 // Each would run, were the argument not rejected: `--out` above shows the
@@ -199,7 +200,7 @@ test('no responder binary on PATH fails before the review', () => {
     assert.equal(res.status, 1)
     assert.ok(res.stderr.includes('codex'), res.stderr)
     assert.equal(claude.calls().length, 0)
-    assert.ok(!fs.existsSync(path.join(dir, 'auth')))
+    assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
 })
 
 test('on a terminal, Ctrl-C during the response keeps the review',
@@ -220,11 +221,12 @@ test('on a terminal, Ctrl-C during the response keeps the review',
         // 128 plus SIGINT.
         assert.equal(res.status, 130, res.error + res.output)
         afterDisplay(res.output)
-        const reviewDir = path.join(dir, 'auth', 'review_01')
+        const reviewDir = path.join(dir, '.scratch', 'review', 'auth.md')
         assert.deepEqual(fs.readdirSync(reviewDir).sort(), [
-            'adversary.json',
-            'auditor.json',
-            'pragmatist.json',
+            'README.md',
+            'adversary.md',
+            'auditor.md',
+            'pragmatist.md',
             'review.json'
         ])
 
@@ -251,7 +253,7 @@ test('on a terminal, Ctrl-C during the response keeps the review',
         assert.ok(left(first)[0]!.includes('auth.md'), res.output)
 
         // Between them, the review directory was printed.
-        const relative = path.join('auth', 'review_01')
+        const relative = path.join('.scratch', 'review', 'auth.md')
         assert.ok(res.output.slice(end, start).includes(relative))
         // The second display's heading names it.
         assert.ok(left(res.output.slice(start))[0]!.includes(relative),
@@ -266,7 +268,7 @@ test('a failing Persona stops the run before the responder', () => {
     assert.equal(res.status, 1)
     assert.equal(res.stdout, '')
     assert.equal(codex.calls().length, 0)
-    const reviewDir = path.join(dir, 'auth', 'review_01')
+    const reviewDir = path.join(dir, '.scratch', 'review', 'auth.md')
     assert.ok(!fs.existsSync(path.join(reviewDir, 'review.json')))
 })
 
@@ -276,13 +278,14 @@ test('a failed response keeps the review and names its directory', () => {
     const res = run(['auth.md'])
     assert.equal(res.status, 1)
 
-    const reviewDir = path.join('auth', 'review_01')
+    const reviewDir = path.join('.scratch', 'review', 'auth.md')
     assert.equal(res.stdout, `${reviewDir}\n`)
     assert.equal(codex.calls().length, 3)
     assert.deepEqual(fs.readdirSync(path.join(dir, reviewDir)).sort(), [
-        'adversary.json',
-        'auditor.json',
-        'pragmatist.json',
+        'README.md',
+        'adversary.md',
+        'auditor.md',
+        'pragmatist.md',
         'response_01.failed.log',
         'review.json'
     ])
@@ -319,7 +322,7 @@ test('--out puts the review where review --out would', () => {
     const reviewDir = res.stdout.split('\n')[0]!
     assert.equal(reviewDir, theirs.stdout.trim())
     assert.ok(fs.existsSync(path.join(dir, reviewDir, 'review.json')))
-    assert.ok(!fs.existsSync(path.join(dir, 'auth')))
+    assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
 })
 
 test('--code --spec records the Spec in the Review File', () => {

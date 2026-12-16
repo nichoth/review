@@ -23,22 +23,21 @@ function setup () {
         REVIEW_BIN,
         [target, '-m', 'claude-opus-5-5'],
         { cwd, pathDirs: [harness.dir] })
-    const read = (name:string, n = 1) => JSON.parse(fs.readFileSync(
-        path.join(dir, '.scratch', name, `review_0${n}`, 'review.json'),
-        'utf8'))
+    const read = (name:string) => JSON.parse(fs.readFileSync(
+        path.join(dir, '.scratch', 'review', name, 'review.json'), 'utf8'))
     const git = (...args:string[]) => execFileSync('git', args, {
         cwd: dir,
         stdio: 'ignore'
     })
-    // The Review File in a review directory.
-    const recorded = (reviewDir:string) => JSON.parse(fs.readFileSync(
-        path.join(reviewDir, 'review.json'), 'utf8'))
+    // The Review File in a Review Folder.
+    const recorded = (folder:string) => JSON.parse(fs.readFileSync(
+        path.join(folder, 'review.json'), 'utf8'))
     // Review `target` and return the hash the Review File recorded.
     const hashOf = (target:string, name = path.basename(target)) => {
         const res = run(target)
         assert.equal(res.status, 0, res.stderr)
         const written = path.join(dir, res.stdout.trim())
-        assert.equal(path.basename(path.dirname(written)), name)
+        assert.equal(path.basename(written), name)
         return recorded(written).codeSha256
     }
     return { dir, harness, write, run, read, git, hashOf, recorded }
@@ -63,7 +62,7 @@ test('on a terminal, a directory review draws the display', async () => {
         { cwd: dir, pathDirs: [harness.dir] })
     assert.equal(res.status, 0, res.error + res.output)
     assert.ok(afterDisplay(res.output)
-        .includes(path.join('abc', 'review_01')))
+        .includes(path.join('review', 'abc')))
     assert.equal(read('abc').code, '../../../src/abc')
 })
 
@@ -75,13 +74,15 @@ test('a directory with a spec extension is still Code', () => {
     assert.equal(read('notes.md').code, '../../../notes.md')
 })
 
-test('directories with the same name share a number sequence', () => {
-    const { write, run, read } = setup()
+test('directories with the same name need -o', () => {
+    const { dir, write, run } = setup()
     write('a/abc/one.ts')
     write('b/abc/one.ts')
     assert.equal(run('a/abc').status, 0)
-    assert.equal(run('b/abc').status, 0)
-    assert.equal(read('abc', 2).code, '../../../b/abc')
+    const res = run('b/abc')
+    assert.equal(res.status, 1)
+    assert.ok(res.stderr.includes('-o'), res.stderr)
+    assert.ok(fs.existsSync(path.join(dir, '.scratch', 'review', 'abc')))
 })
 
 test('review . is named after the current directory', () => {
@@ -103,7 +104,7 @@ test('an empty directory fails without calling the harness', () => {
 
 test('a directory holding only earlier reviews is empty', () => {
     const { harness, write, run } = setup()
-    write('.scratch/old.review-1.json', '{}')
+    write('.scratch/review/old/auditor.md', '{}')
     const res = run('.')
     assert.notEqual(res.status, 0)
     assert.equal(harness.calls().length, 0)
@@ -174,14 +175,14 @@ test('writing a review into the Target keeps codeSha256', () => {
     const { dir, write, git, hashOf } = setup()
     git('init')
     write('one.ts')
-    // Tracked files in the review directory are left out too.
-    write('.scratch/issue.md')
+    // Tracked files in the Review Root are left out too.
+    write('.scratch/review/old/notes.md')
     git('add', '.')
     const name = path.basename(dir)
     const first = hashOf('.', name)
     assert.ok(fs.existsSync(path.join(
-        dir, '.scratch', name, 'review_01', 'review.json')))
-    write('.scratch/issue.md', 'changed\n')
+        dir, '.scratch', 'review', name, 'review.json')))
+    write('.scratch/review/old/notes.md', 'changed\n')
     assert.equal(hashOf('.', name), first)
 })
 
@@ -206,7 +207,7 @@ test('an --out directory in a nested repo keeps codeSha256', () => {
     // at the end must be outside it.
     for (const [out, edit] of [
         ['abc/nested/reviews', 'abc/nested/two.ts'],
-        ['abc/nested', 'abc/one.ts']
+        ['abc/reviews', 'abc/one.ts']
     ] as const) {
         const { dir, harness, write, git, recorded } = setup()
         git('init')
@@ -229,9 +230,8 @@ test('an --out directory in a nested repo keeps codeSha256', () => {
 })
 
 test('a directory reviewed into or beside itself keeps codeSha256', () => {
-    // Into the Target, a directory inside it, and its parent, which makes
-    // the Target its own Target folder.
-    for (const out of ['src/abc', 'src/abc/reviews', 'src']) {
+    // Folders inside the Target.
+    for (const out of ['src/abc/reviews', 'src/abc/deep/reviews']) {
         for (const useGit of [true, false]) {
             const { dir, harness, write, git, recorded } = setup()
             if (useGit) git('init')
@@ -253,37 +253,19 @@ test('a directory reviewed into or beside itself keeps codeSha256', () => {
     }
 })
 
-test('only review directories are left out of the Target folder', () => {
-    const { dir, harness, write, git, recorded } = setup()
-    git('init')
-    write('one.ts')
-    const name = path.basename(dir)
-    const hash = () => {
+test('a Review Folder that holds the Target or the cwd is refused', () => {
+    const { dir, harness, write } = setup()
+    write('src/abc/one.ts', 'one\n')
+    write('keep.txt', 'mine')
+    for (const out of ['.', 'src', 'src/abc']) {
         const res = runBin(
             REVIEW_BIN,
-            ['.', '--out', '.', '-m', 'claude-opus-5-5'],
+            ['src/abc/one.ts', '--out', out, '-m', 'claude-opus-5-5'],
             { cwd: dir, pathDirs: [harness.dir] })
-        assert.equal(res.status, 0, res.stderr)
-        return recorded(path.join(dir, res.stdout.trim())).codeSha256
+        assert.equal(res.status, 1, out)
+        assert.ok(res.stderr.includes('-o'), res.stderr)
+        assert.equal(harness.calls().length, 0)
+        assert.ok(fs.existsSync(path.join(dir, 'keep.txt')), out)
+        assert.ok(fs.existsSync(path.join(dir, 'src', 'abc', 'one.ts')), out)
     }
-    const first = hash()
-    assert.equal(hash(), first)
-    write(`${name}/notes.md`)
-    const noted = hash()
-    assert.notEqual(noted, first)
-    write(`${name}/review_notes/one.ts`)
-    assert.notEqual(hash(), noted)
-})
-
-test('a directory holding only its review directories is empty', () => {
-    const { dir, harness, write } = setup()
-    write(`${path.basename(dir)}/review_01/review.json`, '{}')
-    const res = runBin(
-        REVIEW_BIN,
-        ['.', '--out', '.', '-m', 'claude-opus-5-5'],
-        { cwd: dir, pathDirs: [harness.dir] })
-    assert.notEqual(res.status, 0)
-    assert.equal(harness.calls().length, 0)
-    assert.deepEqual(
-        fs.readdirSync(path.join(dir, path.basename(dir))), ['review_01'])
 })

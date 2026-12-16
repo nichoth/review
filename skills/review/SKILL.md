@@ -3,7 +3,7 @@ name: review
 disable-model-invocation: true
 description: >
    Run an Adversarial Review of a spec file or of code and save the
-   findings in a numbered review directory. Use when asked to review a
+   findings in a Review Folder under `.scratch/review/`. Use when asked to review a
    spec, a source file or a directory of code.
 ---
 
@@ -75,19 +75,27 @@ npx review save <tmp>/auditor.json <tmp>/adversary.json \
     <tmp>/pragmatist.json --target <path> -m <model>
 ```
 
-For Code checked against a spec, add `--spec <spec path>`. Add `--out <dir>`
-if the user asked for another directory, and `--effort <level>` if you know
-the effort the Personas ran at. The harness is inferred from the model; you
-may also name it, after the three files.
+For Code checked against a spec, add `--spec <spec path>`. Add `-o <folder>`
+if the user asked for another folder: it names the Review Folder itself, not
+a parent. Add `--effort <level>` if you know the effort the Personas ran at.
+The harness is inferred from the model; you may also name it, after the three
+files.
 
-The command checks all three answers and prints the path of the review
-directory it wrote. It holds `auditor.json`, `adversary.json`,
-`pragmatist.json` and the merged `review.json`. For a Spec such as
-`docs/auth.md` it is `docs/auth/review_<NN>/`. For Code such as
-`src/run.ts` it is `.scratch/run.ts/review_<NN>/`.
+The command checks all three answers and prints the path of the Review
+Folder it wrote. By default that is `.scratch/review/<name>/` under the
+current directory, where `<name>` is the Target's base name with its
+extension: `.scratch/review/auth.md/` for `docs/auth.md`,
+`.scratch/review/run.ts/` for `src/run.ts`. It holds `auditor.md`,
+`adversary.md` and `pragmatist.md`, and a `README.md` that links to them and
+summarizes the review. Open `README.md` first. Saving the same Target again
+replaces the folder.
 
 If it reports validation errors, nothing was saved. Fix the shape of the
 JSON in the files it names, or run those Personas again, then run the
 command again. Do not change what a Persona concluded.
 
-Tell the user the path of the review directory.
+If it says the folder belongs to a different Target, run it again with
+`-o <folder>`. If it says a review of that Target is already running, wait
+for that run to end.
+
+Tell the user the path of the Review Folder.

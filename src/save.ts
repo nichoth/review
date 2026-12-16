@@ -18,12 +18,8 @@ import {
     type SpecReviewFile
 } from './schema.ts'
 import { headCommit, now, sha256 } from './metadata.ts'
-import {
-    createReviewDir,
-    nextResponseNumber,
-    removeIfEmpty,
-    writeResponse
-} from './files.ts'
+import { nextResponseNumber, writeResponse } from './files.ts'
+import { claimFolder, FolderError, releaseFolder } from './review-folder.ts'
 import {
     readTarget,
     runMeta,
@@ -142,20 +138,33 @@ function savePanel (
     }
     const answers = readAnswers(args.files)
     const meta = runMeta(target, who)
-    let reviewDir:string
+    const reviewDir = target.folder
     try {
-        reviewDir = createReviewDir(target.folder)
-    } catch {
+        claimFolder(reviewDir, target.path)
+    } catch (err) {
+        if (err instanceof FolderError) throw new SaveError(err.message)
         throw new SaveError(
-            `cannot create a review directory in: ${target.folder}`)
+            `cannot create a review folder in: ${reviewDir}`)
     }
-    for (const answer of answers) {
-        writePersonaFile(reviewDir, meta, answer)
-    }
-    const problems = writeReviewFile(reviewDir, target, meta, answers)
-    if (problems.length) {
-        removeIfEmpty(reviewDir)
-        throw new SaveError(`invalid review:\n${problems.join('\n')}`)
+    try {
+        for (const answer of answers) {
+            writePersonaFile(reviewDir, target, meta, answer)
+        }
+        const problems =
+            writeReviewFile(reviewDir, target, meta, answers)
+        if (problems.length) {
+            throw new SaveError(`invalid review:\n${problems.join('\n')}`)
+        }
+    } catch (err) {
+        // All or nothing: take back what was written.
+        for (const entry of fs.readdirSync(reviewDir)) {
+            if (entry !== '.running') {
+                fs.rmSync(path.join(reviewDir, entry), { force: true })
+            }
+        }
+        throw err
+    } finally {
+        releaseFolder(reviewDir)
     }
     return reviewDir
 }

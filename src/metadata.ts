@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { codeStem, REVIEW_DIR_NAME } from './files.ts'
 
 export function sha256 (bytes:Uint8Array):string {
     return createHash('sha256').update(bytes).digest('hex')
@@ -14,11 +13,15 @@ function isInside (parent:string, child:string):boolean {
         !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
 }
 
+// Resolve links in the part of a path that exists.
 function realPath (file:string):string {
+    const full = path.resolve(file)
     try {
-        return fs.realpathSync(file)
+        return fs.realpathSync(full)
     } catch {
-        return path.resolve(file)
+        const parent = path.dirname(full)
+        if (parent === full) return full
+        return path.join(realPath(parent), path.basename(full))
     }
 }
 
@@ -68,12 +71,6 @@ function entrySha256 (file:string, wanted:Wanted):string|null {
     return gitDigest(file, gitFiles(file) ?? [], wanted).sha256
 }
 
-// Whether a file is in one of the review directories of a Target folder.
-function inReviewDir (folder:string, file:string):boolean {
-    const [first, ...rest] = path.relative(folder, file).split(path.sep)
-    return rest.length > 0 && REVIEW_DIR_NAME.test(first!)
-}
-
 // Whether the digest includes the file at an absolute path.
 type Wanted = (file:string) => boolean
 
@@ -102,20 +99,17 @@ export interface DirectorySnapshot {
 /**
  * The files to review under `dir` and a digest of their paths and
  * contents. So that writing a review does not change the digest, files
- * under `outDir`, the output directory, are left out when it is inside
- * `dir`. The review directories of the Target folder are always left out,
- * since that folder can be in `dir`, or be `dir`.
+ * under any of the `skip` folders (the Review Root and the output
+ * folder) are left out when they are inside `dir`.
  */
 export function snapshotDirectory (
     dir:string,
-    outDir:string
+    skip:string[]
 ):DirectorySnapshot {
     const root = realPath(dir)
-    const skip = realPath(outDir)
-    const skipping = isInside(root, skip)
-    const folder = realPath(codeStem(path.resolve(dir), skip))
-    const wanted:Wanted = full => !inReviewDir(folder, full) &&
-        !(skipping && isInside(skip, full))
+    const skipping = skip.map(realPath).filter(s => isInside(root, s))
+    const wanted:Wanted = full =>
+        !skipping.some(s => full === s || isInside(s, full))
 
     const known = gitFiles(root)
     if (known) return gitDigest(root, known, wanted)

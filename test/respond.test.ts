@@ -469,7 +469,7 @@ test('answers a spec review that was written with --out', () => {
     assert.equal(res.status, 0, res.stderr)
     const response = JSON.parse(fs.readFileSync(
         path.join(dir, res.stdout.trim()), 'utf8'))
-    assert.equal(response.spec, '../../../docs/auth.md')
+    assert.equal(response.spec, '../docs/auth.md')
     // False only if the spec was found and hashed as it was reviewed.
     assert.equal(response.specChanged, false)
 })
@@ -623,7 +623,7 @@ test('codeChanged is null when the review has no codeSha256', () => {
 test('a review written into the Target does not read as a change', () => {
     const { dir, respond } = reviewDirectory('.', { git: true })
     assert.ok(fs.existsSync(path.join(
-        dir, '.scratch', path.basename(dir), 'review_01', 'review.json')))
+        dir, '.scratch', 'review', path.basename(dir), 'review.json')))
     assert.equal(respond().codeChanged, false)
     // The first Response File is in the Target too.
     assert.equal(respond().codeChanged, false)
@@ -640,29 +640,6 @@ test('files beside a review kept in the Target are not a change', () => {
         })
         assert.equal(respond().codeChanged, false, target)
         assert.equal(respond().codeChanged, false, target)
-    }
-})
-
-test('--out may name the reviewed directory itself', () => {
-    for (const target of ['src/abc', '.']) {
-        const { dir, file, review, respond } =
-            reviewDirectory(target, { git: true, out: target })
-        const reviewDir = path.join(dir, review)
-        const written = path.join(reviewDir, 'review.json')
-        const out = path.join(dir, target)
-        assert.equal(reviewDir,
-            path.join(out, path.basename(out), 'review_01'))
-        const { code } = JSON.parse(fs.readFileSync(written, 'utf8'))
-        assert.equal(path.resolve(reviewDir, code), out)
-        // Neither the Review File, a Response File nor a failed log is
-        // a change to the Code.
-        fs.writeFileSync(path.join(reviewDir, 'auditor.failed.log'), 'raw\n')
-        fs.writeFileSync(
-            path.join(reviewDir, 'response_09.failed.log'), 'raw\n')
-        assert.equal(respond().codeChanged, false)
-        assert.equal(respond().codeChanged, false)
-        fs.appendFileSync(file, 'export const b = 2\n')
-        assert.equal(respond().codeChanged, true)
     }
 })
 

@@ -10,7 +10,7 @@ import {
     type HarnessAdapter
 } from './harness/index.ts'
 import { personaAnswerSchema, type Persona } from './schema.ts'
-import { createReviewDir, removeIfEmpty } from './files.ts'
+import { claimFolder, FolderError, releaseFolder } from './review-folder.ts'
 import {
     isSpecTarget,
     readTarget,
@@ -78,20 +78,23 @@ export function preflightReview (
 }
 
 /**
- * Write a review directory and print it, relative to the cwd.
+ * Write a Review Folder and print it, relative to the cwd.
  * Returns the directory.
  */
 export async function runReview (run:ReviewRun):Promise<string> {
     const { folder } = run.target
-    let reviewDir:string
+    const reviewDir = folder
     try {
-        reviewDir = createReviewDir(folder)
-    } catch {
-        throw new CommandError('cannot create a review directory in: ' +
+        claimFolder(folder, run.target.path)
+    } catch (err) {
+        if (err instanceof FolderError) throw new CommandError(err.message)
+        throw new CommandError('cannot create a review folder in: ' +
             path.relative(process.cwd(), folder))
     }
-    // However the run ends from here, an empty directory is not left.
-    process.on('exit', () => removeIfEmpty(reviewDir))
+    // However the run ends from here, the lock goes and an empty folder
+    // is not left.
+    const release = () => releaseFolder(reviewDir)
+    process.on('exit', release)
     const progress = createProgress({
         action: 'Reviewing',
         name: run.name,
@@ -101,9 +104,9 @@ export async function runReview (run:ReviewRun):Promise<string> {
     })
     // A signal ends the process without `exit`. On a terminal the Progress
     // Display's handler, added first, exits and the one above does the work.
-    // Off one, remove the directory and let the signal take its course.
+    // Off one, release the folder and let the signal take its course.
     const onSignal = (signal:NodeJS.Signals) => {
-        removeIfEmpty(reviewDir)
+        release()
         process.kill(process.pid, signal)
     }
     const signals = ['SIGINT', 'SIGTERM'] as const
@@ -113,6 +116,8 @@ export async function runReview (run:ReviewRun):Promise<string> {
     } finally {
         // A later step in this process must not inherit them.
         for (const signal of signals) process.off(signal, onSignal)
+        process.off('exit', release)
+        release()
     }
     process.stdout.write(`${path.relative(process.cwd(), reviewDir)}\n`)
     return reviewDir
@@ -137,7 +142,7 @@ async function writeReview (
     // does not lose it.
     const keep = ({ persona, result }:PersonaRun) => {
         if (result.ok) {
-            writePersonaFile(reviewDir, meta, result.value)
+            writePersonaFile(reviewDir, target, meta, result.value)
         } else if (result.validation) {
             fs.writeFileSync(
                 failedLog(persona), result.raw, { flag: 'wx' })

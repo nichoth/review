@@ -34,24 +34,30 @@ Single-context layout. See `docs/agents/domain.md`.
   fake harness from `test/helpers/fake-harness.ts` first on the search
   path. Use `runBin(..., { isolate: true })` to simulate a missing
   harness binary.
-* `review` writes `<out>/<target name>/review_<NN>/` (the Target folder,
-  then `createReviewDir` in `src/files.ts`): a file per Persona, then
-  `review.json` last. A Spec's name drops its extension and `<out>` is
-  its directory; Code keeps it and `<out>` is `.scratch/`. `review save`
-  writes the same directory from three answer files.
-* Create the review directory before the harness runs, with an exclusive
-  `mkdir`, and write with the `wx` flag, so concurrent runs never clobber
-  each other. An exit handler removes the directory if it is still empty.
-  A signal does not emit `exit`, so `review` also handles SIGINT and
+* `review` writes the Review Folder `.scratch/review/<base name>/` (or
+  `-o <folder>`, which names the folder itself): `<persona>.md` for each
+  Persona as its run ends, then `README.md` only when all three succeed
+  (`src/review-markdown.ts`, `src/review-directory.ts`). Until ticket 08
+  removes the old `respond` path, `review.json` is also written, so the
+  old directory path of `respond` and `reviewrespond` keeps working.
+  `review save --target` writes the same folder.
+* `claimFolder` and `releaseFolder` in `src/review-folder.ts` own a Review
+  Folder: an exclusive `.running` lock holding the pid (a dead pid is
+  stale), the ownership check by `target` or `input` in any file's front
+  matter, and emptying the folder. A folder that holds the Target or the
+  cwd is refused, since emptying it would delete what is reviewed. Release
+  from the exit handler, from the signal handlers and in `finally`. A
+  signal does not emit `exit`, so `review` also handles SIGINT and
   SIGTERM, registered after `createProgress` so that the display's handler
-  runs first on a terminal.
+  runs first on a terminal. Tests that list a running folder must ignore
+  `.running`.
 * A Persona file or failed log is written by `runPanel`'s `onRun`, as that
   run ends, so a partial panel keeps them. Settle anything they record
   before the panel starts.
 * The attempt / validate / retry loop is `runWithRetry` in `src/run.ts`
   (3 attempts, validation errors appended to the prompt). Commands pass
   their own validator. `review` names a failed log
-  `<persona>.failed.log` in its review directory.
+  `<persona>.failed.log` in its Review Folder.
 * `runWithRetry` and `runHarness` are async, so harness runs can overlap.
   `runHarness` never rejects; a harness that cannot start or exits
   non-zero resolves with `ok: false`. Keep its stdin ignored.
@@ -101,9 +107,9 @@ Single-context layout. See `docs/agents/domain.md`.
 * `respond` and `review save --review` share the code hash comparison and
   both Response File layouts in `src/response.ts`. The in-session
   counterpart of `respond` is `skills/respond/SKILL.md`.
-* `review` and `review save` both build the review directory through
-  `src/review-directory.ts` (Target reading and hashing, Target folder,
-  Persona files, `review.json`). Change fields, naming or hashing there.
+* `review` and `review save` both build the Review Folder through
+  `src/review-directory.ts` (Target reading and hashing, Review Folder,
+  Persona files, `README.md`, `review.json`). Change fields, naming or hashing there.
   It throws `TargetError`, which each command turns into its own
   failure. The in-session counterpart of `review` is
   `skills/review/SKILL.md`, which leaves ids and the merge to
@@ -183,15 +189,14 @@ Single-context layout. See `docs/agents/domain.md`.
   so that alone does not test one usage check. Give input that would
   succeed without the check, or assert that stderr names the flags, then
   delete the check to see the test fail.
-* The output directory may differ from the Target's (`--out`). Build the
-  Target folder from the output directory, and resolve `spec` and `code`
-  from the Review File's directory.
-* A directory Target goes through `snapshotDirectory(dir, outDir)` in
-  `src/metadata.ts`, which gives its file count and `codeSha256`. `review`
-  and `review save` pass the output directory. `compareCode` derives it
-  from the review directory, two levels below it. Install the
-  fake harness outside the Target in such tests, or its call records
-  change the digest.
+* The Review Folder may be anywhere (`-o`). Resolve `spec` and `code` from
+  the folder, not from the cwd.
+* A directory Target goes through `snapshotDirectory(dir, skip)` in
+  `src/metadata.ts`, which gives its file count and `sha256`. `skip` is
+  `digestSkips(folder)`: the Review Root under the cwd and the `-o` folder,
+  each left out when inside the Target. `compareCode` passes the review
+  folder. Install the fake harness outside the Target in such tests, or
+  its call records change the digest.
 * The Review File's directory may be outside the Target's repo. Take the
   harness cwd and `commit` from the Target or Spec path, not from it.
 * `runSave` only handles `SaveError`, so wrap anything in `src/save.ts`

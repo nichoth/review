@@ -15,13 +15,14 @@ const VALID = envelope(adversary())
 const BAD_SEVERITY = envelope(adversary({}, { severity: 'high' }))
 const BAD_EVIDENCE = envelope(adversary({}, { evidence: 'nope' }))
 
+// review.json is a bridge for the old `respond`, until ticket 08.
 const PANEL_FILES = [
-    'adversary.json', 'auditor.json', 'pragmatist.json', 'review.json'
+    'README.md', 'adversary.md', 'auditor.md', 'pragmatist.md', 'review.json'
 ]
 
 // What is left when the Adversary alone gives no valid answer.
 const PARTIAL_FILES = [
-    'adversary.failed.log', 'auditor.json', 'pragmatist.json'
+    'adversary.failed.log', 'auditor.md', 'pragmatist.md'
 ]
 
 // `outputs` are the Adversary's answers. The others are valid at once.
@@ -40,9 +41,9 @@ function setup (outputs:string[]) {
         REVIEW_BIN,
         ['docs/auth.md', 'claude', '-m', 'claude-opus-5-5'],
         { cwd: dir, pathDirs: [harness.dir] })
-    const folder = path.join(dir, 'docs', 'auth')
-    const reviewDir = (n = 1) => path.join(folder, `review_0${n}`)
-    // What the first run left in its review directory.
+    const folder = path.join(dir, '.scratch', 'review', 'auth.md')
+    const reviewDir = () => folder
+    // What the first run left in its Review Folder.
     const list = () => fs.readdirSync(reviewDir()).sort()
     // The prompts each Persona was given, in the order of its calls.
     const prompts = (persona = 'Adversary') => harness.calls()
@@ -91,16 +92,15 @@ test('a failing Persona leaves its failed log and no review', () => {
     const log = fs.readFileSync(
         path.join(reviewDir(), 'adversary.failed.log'), 'utf8')
     assert.equal(log, BAD_SEVERITY)
-    assert.ok(res.stderr.includes(path.join('docs', 'auth', 'review_01')))
+    assert.ok(res.stderr.includes(path.join('.scratch', 'review', 'auth.md')))
 })
 
-test('the number of a failed run is not used again', () => {
-    const { folder, reviewDir, run } = setup([BAD_SEVERITY])
+test('the run after a failed one replaces its files', () => {
+    const { reviewDir, run, list } = setup([BAD_SEVERITY])
     assert.notEqual(run().status, 0)
+    fs.writeFileSync(path.join(reviewDir(), 'stray.txt'), 'old')
     assert.notEqual(run().status, 0)
-    assert.deepEqual(
-        fs.readdirSync(folder).sort(), ['review_01', 'review_02'])
-    assert.deepEqual(fs.readdirSync(reviewDir(2)).sort(), PARTIAL_FILES)
+    assert.deepEqual(list(), PARTIAL_FILES)
 })
 
 test('an invalid streamed answer is retried until a valid one', () => {

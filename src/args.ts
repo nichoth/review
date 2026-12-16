@@ -48,7 +48,7 @@ export function parseSaveArgs (argv:string[]) {
         ...COMMON_OPTIONS,
         target: { type: 'string' },
         spec: { type: 'string' },
-        out: { type: 'string' },
+        out: { type: 'string', short: 'o' },
         review: { type: 'string' }
     })
     const { model, effort, target, spec, out, review } = parsed.values
@@ -83,7 +83,7 @@ export function parseReviewArgs (argv:string[]) {
         ...COMMON_OPTIONS,
         code: { type: 'boolean' },
         spec: { type: 'string' },
-        out: { type: 'string' }
+        out: { type: 'string', short: 'o' }
     })
     const { file, harness } = positionals(parsed.positionals)
     const { model, effort, code, spec, out } = parsed.values
@@ -98,7 +98,7 @@ export function parseReviewRespondArgs (argv:string[]) {
     const parsed = parse(argv, {
         code: { type: 'boolean' },
         spec: { type: 'string' },
-        out: { type: 'string' }
+        out: { type: 'string', short: 'o' }
     })
     const [file, ...rest] = parsed.positionals
     if (!file) throw new UsageError('missing <file> argument')

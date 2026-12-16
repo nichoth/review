@@ -65,30 +65,30 @@ See `.scratch/scratch-review-layout/spec.md`, "Layout and naming",
 `test/save.test.ts` (panel half), `test/reviewrespond.test.ts` (paths
 only), the pty tests (paths only), `AGENTS.md` lines this makes false.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A Spec review of `docs/auth.md` writes `.scratch/review/auth.md/`
+- [x] A Spec review of `docs/auth.md` writes `.scratch/review/auth.md/`
       under the cwd with the three Persona files and `README.md`, and
       nothing beside the Spec
-- [ ] A Code review of a file, of a directory and of `.` each lands in
+- [x] A Code review of a file, of a directory and of `.` each lands in
       `.scratch/review/<name>/`
-- [ ] Each Persona file's front matter holds its Persona, Target path
+- [x] Each Persona file's front matter holds its Persona, Target path
       (resolving to the Target), kind, `sha256`, run fields and verdict;
       with `--spec` it also holds the Spec path and `sha256`
-- [ ] `README.md`'s front matter holds the run fields, every Persona's
+- [x] `README.md`'s front matter holds the run fields, every Persona's
       verdict and finding counts by severity that match the answers,
       and its parsed links include each Persona file
-- [ ] When one Persona fails, the others' files are kept and no
+- [x] When one Persona fails, the others' files are kept and no
       `README.md` is written
-- [ ] A second review of the same Target replaces the folder, removing
+- [x] A second review of the same Target replaces the folder, removing
       an old `response.md`
-- [ ] A folder holding no front matter is replaced
-- [ ] A different Target with the same base name exits 1 before any
+- [x] A folder holding no front matter is replaced
+- [x] A different Target with the same base name exits 1 before any
       harness starts, stderr names `-o`, and the folder is unchanged;
       with `-o` it succeeds
-- [ ] `-o <folder>` writes the Review Folder at exactly that path
-- [ ] A directory Target that contains the Review Root, or the `-o`
+- [x] `-o <folder>` writes the Review Folder at exactly that path
+- [x] A directory Target that contains the Review Root, or the `-o`
       folder, records the same `sha256` before and after a review is
       written into it
-- [ ] `review save --target` writes the same files and fields as
+- [x] `review save --target` writes the same files and fields as
       `review`, all or nothing, under the same ownership rule

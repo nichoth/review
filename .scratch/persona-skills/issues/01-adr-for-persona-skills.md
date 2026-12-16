@@ -41,7 +41,7 @@ numbers)
 header notes of `docs/adr/ADR-010-skills-installed-by-init.md`,
 `docs/GLOSSARY.md`.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The new ADR exists, names the five decisions above, and says it
       amends ADR-010

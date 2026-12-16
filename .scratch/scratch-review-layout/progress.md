@@ -2,7 +2,10 @@
 
 Started: 2026-12-16T23:19:37.351Z
 
-- [ ] 01-adrs-for-review-root.md
+- [x] 01-adrs-for-review-root.md
+  branch: review--scratch-review-layout-01-adrs-for-review-root
+  exit: 0
+  completed: 2026-12-16T23:32:05.033Z
 - [ ] 02-respond-any-review-document.md
 - [ ] 03-review-writes-markdown-review-folder.md
 - [ ] 04-respond-to-our-review-folder.md

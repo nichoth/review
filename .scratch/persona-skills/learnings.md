@@ -7,3 +7,14 @@ Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.35. Checked items: none.
 Ticket 02: skills folders, scripts/copy-personas.js (npm run personas), test/persona-skills.test.ts, AGENTS.md note. skills add check not run (no network). init untouched (later ticket).
 
 ---
+<!-- redeye:entry ticket=persona-skills:1 attempt=1 outcome=done -->
+## 2026-12-16 15:34 -- persona-skills/01 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.24. Checked items: "The new ADR exists, names the five decisions above, and says it amends ADR-010", "ADR-010's header and its row in `docs/adr/INDEX.md` note the amendment, and the index has a row for the new ADR", "`docs/GLOSSARY.md` defines Persona Skill and Persona Answer", "No code or test changes".
+
+### Agent notes
+# Ticket 01 notes
+Docs only, no test-first (ADR prose tests would be brittle).
+Added ADR-021, amended ADR-010 header and INDEX rows, added Persona Skill and Persona Answer to the glossary (no existing term covered the answer). No code changes.
+
+---

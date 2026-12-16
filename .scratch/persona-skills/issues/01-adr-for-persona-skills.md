@@ -43,9 +43,9 @@ header notes of `docs/adr/ADR-010-skills-installed-by-init.md`,
 
 **Status:** ready-for-agent
 
-- [ ] The new ADR exists, names the five decisions above, and says it
+- [x] The new ADR exists, names the five decisions above, and says it
       amends ADR-010
-- [ ] ADR-010's header and its row in `docs/adr/INDEX.md` note the
+- [x] ADR-010's header and its row in `docs/adr/INDEX.md` note the
       amendment, and the index has a row for the new ADR
-- [ ] `docs/GLOSSARY.md` defines Persona Skill and Persona Answer
-- [ ] No code or test changes
+- [x] `docs/GLOSSARY.md` defines Persona Skill and Persona Answer
+- [x] No code or test changes

@@ -17,9 +17,9 @@ README's `review save` section)
 
 **Status:** ready-for-agent
 
-- [ ] Every `review save` and `review init` command added to the README
+- [x] Every `review save` and `review init` command added to the README
       runs as written against the built bin (with a fake or real
       harness where one is needed)
-- [ ] The README's contents list matches its headings after
+- [x] The README's contents list matches its headings after
       `npm run toc`
-- [ ] `npm run lint` passes
+- [x] `npm run lint` passes

@@ -11,5 +11,8 @@ Started: 2026-12-16T23:19:37.350Z
   exit: 0
   completed: 2026-12-16T23:32:03.317Z
 - [ ] 03-review-save-one-persona-answer.md
-- [ ] 04-init-installs-persona-skills.md
+- [x] 04-init-installs-persona-skills.md
+  branch: review--persona-skills-04-init-installs-persona-skills
+  exit: 0
+  completed: 2026-12-17T00:11:51.181Z
 - [ ] 05-readme-persona-skills.md

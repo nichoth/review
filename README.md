@@ -14,7 +14,9 @@ This uses the harness apps already on your machine. Command `npx review init`
 will prompt you for the harness, and ask which models to use,
 then save settings in a `.review.json` file.
 
-Command `npx review init` also installs 2 skills: `review` and `respond`.
+Command `npx review init` also installs 5 skills: `review`, `respond`, and
+one for each Persona, `auditor`, `adversary` and `pragmatist`. See
+[Skills](#skills).
 
 
 <details><summary><h2>Contents</h2></summary>
@@ -45,9 +47,10 @@ Command `npx review init` also installs 2 skills: `review` and `respond`.
   * [`npx respond`](#npx-respond)
   * [`npx reviewrespond`](#npx-reviewrespond)
 - [Skills](#skills)
-  * [Install Both Skills](#install-both-skills)
+  * [Install All Skills](#install-all-skills)
   * [Review Skill](#review-skill)
   * [Respond Skill](#respond-skill)
+  * [Persona Skills](#persona-skills)
 - [Develop](#develop)
   * [Build](#build)
   * [Test](#test)
@@ -73,8 +76,9 @@ npm i -D @nichoth/review
 npx review init
 ```
 
-This installs the `review` and `respond` skills in `.agents/skills/` and
-links them from `.claude/skills/`. It then prompts for a model, harness
+This installs the five [skills](#skills) (`review`, `respond`, `auditor`,
+`adversary` and `pragmatist`) in `.agents/skills/` and links them from
+`.claude/skills/`. It then prompts for a model, harness
 and effort for each role and writes `.review.json` in the current directory.
 The prompts accept model aliases and offer the harness default for effort.
 The file records resolved model IDs and explicit harnesses.
@@ -385,7 +389,7 @@ reviewing a file. To review a file named `hash`, write `./hash`.
 npx review init [--force] [--yes] [--skills]
 ```
 
-Install the `review` and `respond` skills and write `.review.json`. See
+Install the five [skills](#skills) and write `.review.json`. See
 [`init`](#start) for the details.
 
 | Flag       | Meaning                                                 |
@@ -394,12 +398,21 @@ Install the `review` and `respond` skills and write `.review.json`. See
 | `--force`  | Overwrite `.review.json` and refresh the skills.        |
 | `--skills` | Install the skills only. Cannot be combined with `--yes`. |
 
+```sh
+npx review init --skills
+# -> .agents/skills/{review,respond,auditor,adversary,pragmatist}
+#    linked from .claude/skills/
+```
+
 ### `npx review save`
 
 ```sh
 npx review save <auditor> <adversary> <pragmatist> [harness] \
     --target <path> [--spec <file>] -m <model> \
     [--effort <level>] [-o <folder>]
+
+npx review save <answer> [harness] --target <path> [--spec <file>] \
+    -m <model> [--effort <level>] [--file <path>] [--dry-run]
 
 npx review save <answer> [harness] --response <file> \
     -m <model> [--effort <level>] [-o <folder>]
@@ -422,6 +435,9 @@ Give exactly one of `--target` and `--response`.
   then `README.md`, and prints its path. If any of the three is invalid or
   missing, nothing is written.
     - `--spec` and `-o` work as they do for [`review`](#npx-review).
+* With `--target` and one answer, it saves that one Persona's review. The
+  [Persona Skills](#persona-skills) call this form. See
+  [One Persona](#one-persona) below.
 * With `--response`, it saves the answer to a Review Document. The file is
   a JSON object with a `responses` array. It writes `response.md` exactly
   as [`respond`](#npx-respond) would for `<file>`, and prints its path.
@@ -439,6 +455,46 @@ npx review save /tmp/response.json \
 
 Run it from the repo root, since all paths are resolved from the current
 directory.
+
+#### One Persona
+
+Given one answer file with `--target`, `review save` writes a single
+Persona file, named after the answer's `persona` field. It goes in the
+Target's default Review Folder as `<persona>.md`. If that name is taken,
+it uses the first free one of `<persona>-2.md`, `<persona>-3.md` and so on.
+It never overwrites a file, and never removes or edits the other files in
+the folder, such as `README.md`, `response.md` or another Persona's file.
+It does not write a `README.md`.
+
+| Flag            | Meaning                                                  |
+|-----------------|----------------------------------------------------------|
+| `--file <path>` | Write to this file instead, relative to the current directory. An existing file there is an error. |
+| `--dry-run`     | Check the answer and print the path it would write. Writes nothing. |
+
+`-o` is for the three-answer form only, and cannot be combined with
+`--file`. If the default folder holds a review of a different Target, or a
+review of the Target is running, nothing is written. Use `--file` to save
+somewhere else.
+
+```sh
+npx review save /tmp/auditor.json --target docs/auth.md \
+    -m claude-opus-5-5 --dry-run
+# -> .scratch/review/auth.md/auditor.md
+
+npx review save /tmp/auditor.json --target docs/auth.md -m claude-opus-5-5
+# -> .scratch/review/auth.md/auditor.md
+
+npx review save /tmp/auditor.json --target docs/auth.md -m claude-opus-5-5
+# -> .scratch/review/auth.md/auditor-2.md
+
+npx review save /tmp/adversary.json claude --target src/run.ts \
+    --spec docs/auth.md -m claude-opus-5-5 --effort high
+# -> .scratch/review/run.ts/adversary.md
+
+npx review save /tmp/auditor.json --target docs/auth.md \
+    -m claude-opus-5-5 --file notes/auth-auditor.md
+# -> notes/auth-auditor.md
+```
 
 ### `npx review hash`
 
@@ -584,14 +640,19 @@ project, since another package on npm may have the same name.
 
 ## Skills
 
-This comes with two skills, [review](./skills/review/SKILL.md) and
-[respond](./skills/respond/SKILL.md). Both have `disable-model-invocation: true`,
-so they will not be triggered unless explicitly called.
+This comes with five skills: [review](./skills/review/SKILL.md),
+[respond](./skills/respond/SKILL.md), and one Persona Skill for each
+reviewer, [auditor](./skills/auditor/SKILL.md),
+[adversary](./skills/adversary/SKILL.md) and
+[pragmatist](./skills/pragmatist/SKILL.md). All of them have
+`disable-model-invocation: true`, so they will not be triggered unless
+explicitly called.
 
-Both skills are installed by `npx review init`. You can also use the CLI
-`npx skills add ...` to install either without installing the full package.
+All five are installed by `npx review init`. You can also use the CLI
+`npx skills add ...` to install any of them without installing the full
+package.
 
-### Install Both Skills
+### Install All Skills
 
 ```sh
 npx skills add nichoth/review --all
@@ -608,6 +669,44 @@ npx skills add nichoth/review --skill review
 ```sh
 npx skills add nichoth/review --skill respond
 ```
+
+### Persona Skills
+
+Each Persona is also a skill of its own, for when you want one lens
+instead of the full panel: the Auditor for technical correctness, the
+Adversary for security, or the Pragmatist for maintainability. Install one
+with:
+
+```sh
+npx skills add nichoth/review --skill auditor
+npx skills add nichoth/review --skill adversary
+npx skills add nichoth/review --skill pragmatist
+```
+
+In Claude Code, call one with a Target, and for code an optional Spec to
+check it against:
+
+```
+/auditor docs/auth.md
+/adversary src/run.ts
+/pragmatist src/run.ts docs/auth.md
+```
+
+The Target kind is picked as `review` picks it: a `.md`, `.markdown` or
+`.txt` file is a Spec, and any other file or a directory is Code. The agent
+does the review itself, in the session, through that Persona's lane only.
+It edits nothing in the repo.
+
+The findings are shown in the conversation. Then the skill asks one
+question: save the report to a path such as
+`.scratch/review/auth.md/auditor.md`? Answer yes, no, or another path,
+relative to the repo root. Saving goes through
+[`review save`](#one-persona) with one answer, so it never replaces a file:
+if `auditor.md` is already there, the report goes to `auditor-2.md`, and
+the rest of the Review Folder is left as it is.
+
+These names are generic, so they may clash with a skill you already have.
+`npx skills add` can install one under another name with `--rename`.
 
 ## Develop
 

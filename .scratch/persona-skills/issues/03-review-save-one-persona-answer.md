@@ -51,7 +51,7 @@ built bin, as `AGENTS.md` says.
 See `.scratch/persona-skills/spec.md`, "`review save` with one Persona
 Answer" and "What a Persona Skill does".
 
-**Blocked by:** 01, 02, scratch-review-layout 03, 06
+**Blocked by:** 01, 02, scratch-review-layout 03, scratch-review-layout 06
 
 **Touches:** `src/save.ts`, `src/args.ts` (`parseSaveArgs`), the Review
 Folder, front matter, Persona file renderer and lock modules from

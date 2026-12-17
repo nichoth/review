@@ -6,16 +6,16 @@
 [![license](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](LICENSE)
 
 
-A command line tool for automated code review. This package includes three
-commands: `review`, `respond` and `reviewrespond`, which runs the other two
-in turn.
+This is a command line tool for automated code review. It includes
+three commands: `review`, `respond` and `reviewrespond` -- which runs the other
+two in succession.
 
 This uses the harness apps already on your machine. Command `npx review init`
 will prompt you for the harness, and ask which models to use,
 then save settings in a `.review.json` file.
 
 Command `npx review init` also installs 5 skills: `review`, `respond`, and
-one for each Persona, `auditor`, `adversary` and `pragmatist`. See
+a skill for each Persona: `auditor`, `adversary` and `pragmatist`. See
 [Skills](#skills).
 
 
@@ -57,7 +57,6 @@ one for each Persona, `auditor`, `adversary` and `pragmatist`. See
   * [Run the CLI locally](#run-the-cli-locally)
   * [Run the example](#run-the-example)
   * [Run the response](#run-the-response)
-- [Requirements](#requirements)
 - [See Also](#see-also)
 
 <!-- tocstop -->
@@ -123,7 +122,8 @@ combination `--skills --yes` is an error.
 and `effort` may be a string or `null`. Missing or null effort uses the
 harness default. No other keys are allowed.
 
-All three commands look for `.review.json` from the current directory upward.
+All three commands look for `.review.json` from the current directory upward,
+stopping at the repo root (the first directory that holds `.git`).
 
 With argument `-m`, all settings come from the command line, and the file
 supplies none of them. The file is still validated strictly, including both
@@ -776,12 +776,6 @@ npm run respond
 ```sh
 node ./dist/cli/respond.js .scratch/review/spec.md -m gpt-6.1-terra --effort high
 ```
-
-## Requirements
-
-The harness you use (`claude`, `codex`, `pi`, ...) must be installed and on
-your `PATH`. `review` does not call model APIs or handle API keys; auth and
-billing come from the harness you already have set up.
 
 ## See Also
 

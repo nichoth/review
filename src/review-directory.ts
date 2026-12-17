@@ -139,8 +139,22 @@ export function writePersonaFile (
     meta:RunMeta,
     answer:PersonaAnswer
 ):void {
-    writeNew(path.join(folder, `${answer.persona}.md`),
-        renderPersonaFile(runFields(folder, target, meta), answer))
+    writePersonaFileAt(
+        path.join(folder, `${answer.persona}.md`), target, meta, answer)
+}
+
+/**
+ * Write a Persona file at `file`. Throws `EEXIST` rather than replace
+ * one.
+ */
+export function writePersonaFileAt (
+    file:string,
+    target:Target,
+    meta:RunMeta,
+    answer:PersonaAnswer
+):void {
+    writeNew(file, renderPersonaFile(
+        runFields(path.dirname(file), target, meta), answer))
 }
 
 /**

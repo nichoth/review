@@ -193,7 +193,12 @@ export function clearFolder (folder:string, keep:Set<string> = new Set()):void {
  * `FolderError` when another run holds it, or when it belongs to a
  * different Target. The lock is released by `releaseFolder`.
  */
-export function claimFolder (folder:string, target:string):void {
+export function claimFolder (
+    folder:string,
+    target:string,
+    // How the user names another place to write.
+    elsewhere = '-o <folder>'
+):void {
     const name = path.relative(process.cwd(), folder) || folder
     // Emptying a folder that holds the Target or the cwd would delete
     // what is being reviewed.
@@ -221,7 +226,7 @@ export function claimFolder (folder:string, target:string):void {
         if (found.length && !found.some(o => real(o) === real(target))) {
             throw new FolderError(
                 `${name} holds a review of a different Target; ` +
-                'use -o <folder> to write somewhere else')
+                `use ${elsewhere} to write somewhere else`)
         }
         // Emptying a folder of files the tool did not write would lose
         // them. Failed logs and the lock are the tool's own.
@@ -230,7 +235,7 @@ export function claimFolder (folder:string, target:string):void {
         if (!found.length && !fs.readdirSync(folder).every(mine)) {
             throw new FolderError(
                 `${name} is not empty and holds no review; ` +
-                'use -o <folder> to write somewhere else')
+                `use ${elsewhere} to write somewhere else`)
         }
     } catch (err) {
         releaseFolder(folder)

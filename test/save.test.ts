@@ -451,3 +451,26 @@ test('--review is rejected', () => {
     assert.equal(res.status, 1, res.stdout)
     assert.ok(!exists('.scratch'))
 })
+
+// A single-Persona save: one answer, written beside whatever is there.
+const RUN_FOLDER = path.join(...REVIEW_ROOT, 'run.ts')
+
+function setupOne () {
+    const base = setupPanel()
+    const saveOne = (args:string[] = [], answer = base.files[0]!) =>
+        base.run(['save', answer, ...ON_CODE, ...args])
+    const at = (...parts:string[]) => path.join(base.dir, ...parts)
+    const read = (...parts:string[]) => fs.readFileSync(at(...parts), 'utf8')
+    return { ...base, saveOne, at, read }
+}
+
+test('one answer writes its Persona file in the Review Folder', () => {
+    const { saveOne, read, exists } = setupOne()
+    const res = saveOne()
+    assert.equal(res.status, 0, res.stderr)
+    assert.equal(res.stdout.trim(), path.join(RUN_FOLDER, 'auditor.md'))
+    const fields = frontMatter(read(RUN_FOLDER, 'auditor.md'))
+    assert.equal(fields['persona'], 'auditor')
+    assert.equal(fields['target'], '../../../src/run.ts')
+    assert.ok(!exists(RUN_FOLDER, 'README.md'))
+})

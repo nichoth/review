@@ -15,7 +15,7 @@ README's `review save` section)
 
 **Touches:** `README.md`.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Every `review save` and `review init` command added to the README
       runs as written against the built bin (with a fake or real

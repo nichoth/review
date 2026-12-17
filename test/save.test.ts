@@ -545,3 +545,50 @@ test('a dry run on a new Target leaves no folder', () => {
     assert.equal(dry.status, 0, dry.stderr)
     assert.ok(!exists('.scratch'))
 })
+
+test('an invalid single answer writes nothing and names it', () => {
+    const { saveOne, temp, exists } = setupOne()
+    const bad = temp(answerOf('auditor', {
+        findings: [found({ title: 7 })]
+    }), 'bad-title.json')
+    const res = saveOne([], bad)
+    assert.equal(res.status, 1, res.stdout)
+    assert.ok(res.stderr.includes(bad), res.stderr)
+    assert.ok(!exists('.scratch'))
+})
+
+test('a folder of a different Target fails and names --file', () => {
+    const { dir, saveOne, run, files, at } = setupOne()
+    fs.mkdirSync(path.join(dir, 'other'))
+    fs.writeFileSync(path.join(dir, 'other', 'run.ts'), 'other\n')
+    assert.equal(saveOne().status, 0)
+    const before = fs.readdirSync(at(RUN_FOLDER)).sort()
+    const res = run(['save', files[0]!, '--target', 'other/run.ts',
+        ...MODEL])
+    assert.equal(res.status, 1, res.stdout)
+    assert.ok(res.stderr.includes('--file'), res.stderr)
+    assert.deepEqual(fs.readdirSync(at(RUN_FOLDER)).sort(), before)
+})
+
+test('a live run on the folder fails and writes nothing', () => {
+    const { saveOne, at } = setupOne()
+    fs.mkdirSync(at(RUN_FOLDER), { recursive: true })
+    // This test's own pid, which is alive.
+    fs.writeFileSync(at(RUN_FOLDER, '.running'), `${process.pid}\n`)
+    for (const args of [[], ['--dry-run']]) {
+        const res = saveOne(args)
+        assert.equal(res.status, 1, res.stdout)
+        assert.deepEqual(fs.readdirSync(at(RUN_FOLDER)), ['.running'])
+    }
+})
+
+test('--file with -o is a usage error', () => {
+    const { saveOne, exists } = setupOne()
+    assert.equal(saveOne(['--file', 'a.md']).status, 0)
+    const res = saveOne(['--file', 'b.md', '-o', 'out'])
+    assert.equal(res.status, 1, res.stdout)
+    assert.ok(res.stderr.includes('--file'), res.stderr)
+    assert.ok(res.stderr.includes('-o'), res.stderr)
+    assert.ok(!exists('b.md'))
+    assert.ok(!exists('out'))
+})

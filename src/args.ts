@@ -82,7 +82,7 @@ export function parseSaveArgs (argv:string[]) {
             '--file and --dry-run take one answer and --target')
     }
     if (single && out !== undefined) {
-        throw new UsageError('-o takes three answers; use --file')
+        throw new UsageError('-o takes three answers, not one')
     }
     const count = target === undefined || single ? 1 : 3
     const files = given.slice(0, count)

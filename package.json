@@ -23,7 +23,7 @@
     "lint": "eslint \"./**/*.{ts,js}\"",
     "build": "mkdir -p ./dist && rm -rf ./dist/* && tsc --project tsconfig.build.json",
     "start": "npm run build && node ./dist/cli/review.js example/spec.md -m claude-sonnet-5-5 --effort medium",
-    "respond": "node ./dist/cli/respond.js ./example/spec/review_01 -m gpt-6.1-terra --effort high",
+    "respond": "node ./dist/cli/respond.js ./.scratch/review/spec.md -m gpt-6.1-terra --effort high",
     "test": "npm run build && node --test test/",
     "preversion": "npm run lint",
     "version": "npm run toc && git add README.md",

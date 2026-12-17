@@ -32,7 +32,7 @@ Command `npx review init` also installs 2 skills: `review` and `respond`.
   * [Review a spec](#review-a-spec)
   * [Review code](#review-code)
   * [Review it again](#review-it-again)
-  * [Review directories](#review-directories)
+  * [Review Folders](#review-folders)
   * [Set the reasoning effort](#set-the-reasoning-effort)
   * [Choose the harness](#choose-the-harness)
   * [Model names](#model-names)
@@ -40,6 +40,7 @@ Command `npx review init` also installs 2 skills: `review` and `respond`.
 - [Commands](#commands)
   * [`npx review init`](#npx-review-init)
   * [`npx review save`](#npx-review-save)
+  * [`npx review hash`](#npx-review-hash)
   * [`npx review`](#npx-review)
   * [`npx respond`](#npx-respond)
   * [`npx reviewrespond`](#npx-reviewrespond)
@@ -128,21 +129,22 @@ and still requires `-m`.
 Once configured, run:
 
 ```sh
-npx review docs/auth.md          # -> docs/auth/review_01
-npx respond docs/auth/review_01
+npx review docs/auth.md          # -> .scratch/review/auth.md
+npx respond .scratch/review/auth.md
 ```
 
 ## Use
 
 ```sh
 npx review <file> [harness] [-m <model>] [--effort <level>]
-npx respond <review dir> [harness] [-m <model>] [--effort <level>]
+npx respond <review document> [harness] [-m <model>] [--effort <level>]
 ```
 
 By default this runs 1 review per invocation (does not run in a loop).
 
 The `<file>` arg of `review` is a spec, a code file or a directory. The
-`<review dir>` arg of `respond` is a directory that `review` wrote.
+`<review document>` arg of `respond` is any review feedback, such as a
+Review Folder that `review` wrote or a file from somewhere else.
 
 The `[harness]` arg is optional. When no harness is configured or given,
 it is inferred from the model. If it cannot be inferred, the command exits
@@ -162,8 +164,8 @@ bare alias like `opus`. See [Model names](#model-names).
 npx review .scratch/abc/spec.md -m claude-opus-5-5 --effort high
 ```
 
-Will write a new [review directory](#review-directories),
-`.scratch/abc/spec/review_01/`.
+Will write the [Review Folder](#review-folders),
+`.scratch/review/spec.md/`.
 
 ### Review with Codex
 
@@ -174,10 +176,10 @@ npx review .scratch/abc/spec.md -m gpt-6.1-terra --effort high
 ### Respond with Codex
 
 ```sh
-npx respond .scratch/abc/spec/review_01 codex -m gpt-6.1-terra
+npx respond .scratch/review/spec.md codex -m gpt-6.1-terra
 ```
 
-Will write a new file, `.scratch/abc/spec/review_01/response_01.json`.
+Will write `.scratch/review/spec.md/response.md`.
 
 ### Review a spec
 
@@ -188,41 +190,40 @@ inferred from the model name, so this runs through `claude`.
 npx review docs/auth.md -m claude-opus-5-5
 ```
 
-The review is written next to the spec, in `docs/auth/review_01/`. The
-spec itself is never modified.
+The review is written to `.scratch/review/auth.md/`, not next to the spec.
+The spec itself is never modified.
 
 ### Review code
 
 With the models set in [`.review.json`](#reviewjson):
 
 ```sh
-npx review src/run.ts              # -> .scratch/run.ts/review_01
-npx review ./src/abc/              # -> .scratch/abc/review_01
-npx review src/abc --spec docs/abc.md      # -> .scratch/abc/review_02
-npx review src/abc --code --out reviews    # -> reviews/abc/review_01
-npx respond .scratch/abc/review_01
+npx review src/run.ts              # -> .scratch/review/run.ts
+npx review ./src/abc/              # -> .scratch/review/abc
+npx review src/abc --spec docs/abc.md
+npx review src/abc --code -o reviews/abc    # -> reviews/abc
+npx respond .scratch/review/abc
 ```
 
 Without a config file, name the model with `-m`:
 
 ```sh
-npx review src/run.ts -m claude-opus-5-5  # -> .scratch/run.ts/review_01
-npx review src/abc/ -m claude-opus-5-5    # -> .scratch/abc/review_01
+npx review src/run.ts -m claude-opus-5-5  # -> .scratch/review/run.ts
+npx review src/abc/ -m claude-opus-5-5    # -> .scratch/review/abc
 npx review . -m claude-opus-5-5           # named after this directory
 ```
 
-A code review is written under `.scratch/` in the current directory. The
+Reviews are written under `.scratch/review/` in the current directory. The
 harness starts in the current directory, so it loads the repo's own
-instructions. Targets with the same base name share one folder and one
-review number sequence.
+instructions.
 
-The review of a directory covers every file under it. In a git repo,
-`codeSha256` is a digest of the files git knows about there (tracked, plus
-untracked and not ignored), leaving out the directory the review is written
-to. If `--out` names the reviewed directory itself, only the review
-directories of this target are left out. Outside a git
-repo `codeSha256` is `null`. A directory with no files to review, including
-one that git ignores entirely, is an error.
+The review of a directory covers every file under it. In a git repo, its
+`sha256` is a digest of the files git knows about there (tracked, plus
+untracked and not ignored), leaving out the Review Root and the `-o` folder
+when they are inside the directory. Outside a git repo `sha256` is `null`. A
+directory with no files to review, including one that git ignores entirely,
+is an error. [`npx review hash`](#npx-review-hash) prints the same value, so
+you can tell whether the code changed since the review.
 
 To check the code against what a spec requires, pass the spec with
 `--spec`:
@@ -232,14 +233,14 @@ npx review src/run.ts --spec docs/run.md -m claude-opus-5-5
 ```
 
 All three Personas are given the spec, and the Auditor also reports where
-the code does not conform to it. `review.json` records `spec` and
-`specSha256` beside `code` and `codeSha256`.
+the code does not conform to it. The front matter records the spec and its
+sha256 beside the code and its sha256.
 
 Answer a code review the same way as a spec review:
 
 ```sh
-npx respond .scratch/run.ts/review_01 -m claude-opus-5-5
-# -> .scratch/run.ts/review_01/response_01.json
+npx respond .scratch/review/run.ts -m claude-opus-5-5
+# -> .scratch/review/run.ts/response.md
 ```
 
 The Persona prompts are adapted from
@@ -247,19 +248,25 @@ The Persona prompts are adapted from
 
 ### Review it again
 
-Each run writes a new, numbered review directory.
+Reviewing the same file again replaces its Review Folder, including any
+`response.md`.
 
 ```sh
-npx review docs/auth.md -m claude-opus-5-5  # -> docs/auth/review_01
+npx review docs/auth.md -m claude-opus-5-5  # -> .scratch/review/auth.md
 # ...revise the spec...
-npx review docs/auth.md -m claude-opus-5-5  # -> docs/auth/review_02
-npx review docs/auth.md -m gpt-6.1-terra    # -> docs/auth/review_03
+npx review docs/auth.md -m gpt-6.1-terra    # replaces .scratch/review/auth.md
 ```
 
-The directory name does not say which model wrote the review. That is
-recorded in each file in it.
+Earlier reviews are not kept. Commit them, or write each to its own folder
+with `-o`. Which model wrote a review is recorded in the front matter of each
+file.
 
-### Review directories
+If the folder belongs to a different file with the same base name (say
+`docs/auth.md` and `old/auth.md`), the run fails before any harness starts
+and asks for `-o`. A run holds a `.running` file in the folder, so a second
+review of the same file fails while the first is still going.
+
+### Review Folders
 
 Every review, of a spec or of code, is run by three reviewers, called
 Personas, which read the target separately and at the same time:
@@ -270,29 +277,36 @@ Personas, which read the target separately and at the same time:
 | Adversary  | security           | abuse cases and failure modes        |
 | Pragmatist | maintainability    | feasibility, scope and complexity    |
 
-This starts the harness three times. A run writes one directory:
+Everything the tool writes goes under the Review Root, `.scratch/review/` in
+the current directory, and is markdown. This starts the harness three times.
+A run writes one Review Folder:
 
 ```
-.scratch/run.ts/review_01/
-    auditor.json       # each Persona's own report
-    adversary.json
-    pragmatist.json
-    review.json        # all the findings, which `respond` reads
-    response_01.json   # added by `respond`
+.scratch/review/run.ts/
+    auditor.md         # each Persona's own report
+    adversary.md
+    pragmatist.md
+    README.md          # the index and summary of the review
+    response.md        # added by `respond`
 ```
 
-A Persona file is written as soon as that Persona finishes. It has the
-model, harness and effort of the run, a `verdict` (`approve`, `conditional`
-or `reject`), a `summary` and `findings`. A finding has an `id`, such as
-`AUD-001`, `ADV-001` or `PRA-001`, and a `severity` (`critical`, `warning`
-or `info`).
+Each file starts with front matter that records the run: the Target, its
+kind and sha256, the model, harness, effort, commit and time. A Persona file
+is written as soon as that Persona finishes, and has the Persona's verdict,
+summary and findings. A finding has an id, such as `AUD-001`, `ADV-001` or
+`PRA-001`, and a severity (`critical`, `warning` or `info`).
 
-`review.json` is written last, with every finding, the Persona that
-reported it, and the three verdicts. There is no overall verdict.
+`README.md` is written last. It links to each Persona file, then gives each
+Persona's verdict and summary and every finding grouped by severity. There is
+no overall verdict. Open it first.
 
 If any Persona fails, the command exits with an error and writes no
-`review.json`. The files of the Personas that finished are kept. A review
-directory with nothing in it is removed.
+`README.md`. The files of the Personas that finished are kept, so a folder
+with a `README.md` holds a complete review. A Review Folder with nothing in it
+is removed.
+
+Add `.scratch/review/` to your `.gitignore` if you do not want to commit the
+reviews.
 
 ### Set the reasoning effort
 
@@ -361,9 +375,9 @@ npx review docs/auth.md pi -m tiiny/RadixArk/DaisyRose-27B-Turbo
 ## Commands
 
 The package installs three binaries, `review`, `respond` and
-`reviewrespond`. The words `init` and `save` are reserved as the first
-argument to `review`, so they run the subcommands below instead of reviewing a file.
-
+`reviewrespond`. The words `init`, `save` and `hash` are reserved as the
+first argument to `review`, so they run the subcommands below instead of
+reviewing a file. To review a file named `hash`, write `./hash`.
 
 ### `npx review init`
 
@@ -372,7 +386,7 @@ npx review init [--force] [--yes] [--skills]
 ```
 
 Install the `review` and `respond` skills and write `.review.json`. See
-[`init`](#init) for the details.
+[`init`](#start) for the details.
 
 | Flag       | Meaning                                                 |
 |------------|---------------------------------------------------------|
@@ -385,70 +399,89 @@ Install the `review` and `respond` skills and write `.review.json`. See
 ```sh
 npx review save <auditor> <adversary> <pragmatist> [harness] \
     --target <path> [--spec <file>] -m <model> \
-    [--effort <level>] [--out <dir>]
+    [--effort <level>] [-o <folder>]
 
-npx review save <response> [harness] --review <review dir> \
-    -m <model> [--effort <level>]
+npx review save <answer> [harness] --response <file> \
+    -m <model> [--effort <level>] [-o <folder>]
 ```
 
 Validate a review or response that an agent wrote, then save it as
 `review` or `respond` would. This is what the installed skills call. It does
 not start a harness, does not retry, and does not read `.review.json`, so
-`-m` is required. The `harness` and `--effort` are recorded in the file
-header.
+`-m` is required. The `harness` and `--effort` are recorded in the front
+matter.
 
-Give exactly one of `--target` and `--review`.
+Give exactly one of `--target` and `--response`.
 
 * With `--target`, it saves a review of that spec or code. The three files
   are the Persona answers, in any order, and each one's `persona` field
   says which it is. Each is a JSON object with `persona`, `verdict`,
   `summary` and `findings`, and the shape is described in
   [rules.md](./skills/review/personas/rules.md). It writes the same
-  [review directory](#review-directories) as `review` and prints its path.
-  If any of the three is invalid or missing, nothing is written.
-    - `--spec` and `--out` work as they do for [`review`](#npx-review).
-* With `--review`, it saves a response. The file is a JSON object with a
-  `responses` array, one entry for each finding in that directory's
-  `review.json`. It writes `response_<MM>.json` there and prints its path.
-  The code or spec that the review names must still exist. `--out` and
+  [Review Folder](#review-folders) as `review`, Persona files first and
+  then `README.md`, and prints its path. If any of the three is invalid or
+  missing, nothing is written.
+    - `--spec` and `-o` work as they do for [`review`](#npx-review).
+* With `--response`, it saves the answer to a Review Document. The file is
+  a JSON object with a `responses` array. It writes `response.md` exactly
+  as [`respond`](#npx-respond) would for `<file>`, and prints its path.
   `--spec` cannot be used.
 
 ```sh
 npx review save /tmp/auditor.json /tmp/adversary.json \
     /tmp/pragmatist.json --target docs/auth.md -m claude-opus-5-5
-# -> docs/auth/review_01
+# -> .scratch/review/auth.md
 
-npx review save /tmp/response.json --review docs/auth/review_01 \
-    -m claude-opus-5-5
-# -> docs/auth/review_01/response_01.json
+npx review save /tmp/response.json \
+    --response .scratch/review/auth.md -m claude-opus-5-5
+# -> .scratch/review/auth.md/response.md
 ```
 
 Run it from the repo root, since all paths are resolved from the current
 directory.
 
+### `npx review hash`
+
+```sh
+npx review hash <path> [-o <folder>]
+```
+
+Print the sha256 that a review of `<path>` would record, followed by a
+newline, and nothing else. Compare it with the `sha256` in the front matter
+of a review to tell whether the Target has changed since.
+
+```sh
+npx review hash docs/auth.md
+npx review hash src/abc -o reviews/abc
+```
+
+A file hashes its bytes. A directory in a git repo gets a digest of the
+files git knows about, leaving out the Review Root and the `-o` folder, so
+pass the same `-o` you gave `review`. A directory outside a git repo has no
+hash: the command prints nothing on stdout, explains on stderr and exits 1.
+A path that cannot be read, or a directory with no files to review, also
+exits 1. It starts no harness, reads no config and writes nothing.
+
 ### `npx review`
 
 ```sh
-npx review <file> [harness] [-m <model>] [--effort <level>] [--code] [--spec <file>] [--out <dir>]
+npx review <file> [harness] [-m <model>] [--effort <level>] [--code] [--spec <file>] [-o <folder>]
 ```
 
 Run an adversarial review of a spec or of code. A `.md`, `.markdown` or
 `.txt` file is a spec. A directory or any other file is code. The path of
-the review directory is printed. What is reviewed is never modified.
+the Review Folder is printed. What is reviewed is never modified.
 
-A spec review is written next to the spec, in `<spec name>/review_<NN>/`,
-where the name has no extension. A code review is written in
-`.scratch/<target name>/review_<NN>/`, where the name of a file keeps its
-extension. See [Review directories](#review-directories).
+The review is written to `.scratch/review/<base name>/`, for both kinds. The
+base name keeps its extension, so `docs/auth.md` is reviewed in
+`.scratch/review/auth.md/`. See [Review Folders](#review-folders).
 
-Use `--out <dir>` to write either kind of review into
-`<dir>/<target name>/review_<NN>/`. It is relative to the current directory
-and is created when missing. The `spec` or `code` path in `review.json` is
-relative to the review directory, so `respond` can still find it.
+Use `-o <folder>` (or `--out`) to name the Review Folder itself. It is
+relative to the current directory and is created when missing.
 
 ```sh
-npx review docs/auth.md -m claude-opus-5-5 --out reviews
-# -> reviews/auth/review_01
+npx review docs/auth.md -m claude-opus-5-5 -o reviews/auth
+# -> reviews/auth
 ```
 
 `--code` asserts that the path is code. It does not change how the path is
@@ -462,7 +495,7 @@ read: given a spec, the command fails before any harness starts.
 | `--effort <level>`      | Reasoning effort, in the harness's own levels.  |
 | `--spec <file>`         | Spec to check code against. Code review only.   |
 | `--code`                | Fail unless the file is code.                   |
-| `--out <dir>`           | Directory to write the review into.             |
+| `-o`, `--out <folder>`  | The Review Folder to write.                     |
 
 Without `-m`, the settings come from the `reviewer` block in
 [`.review.json`](#reviewjson).
@@ -470,38 +503,48 @@ Without `-m`, the settings come from the `reviewer` block in
 If a Persona's output is not a valid answer, that Persona is tried again,
 up to 3 attempts in total, with the validation errors added to the prompt.
 If every attempt fails, the raw output is kept in `<persona>.failed.log` in
-the review directory, and the command exits with an error.
+the Review Folder, and the command exits with an error.
 
 ```sh
 npx review docs/auth.md -m claude-opus-5-5
-# -> docs/auth/review_01
+# -> .scratch/review/auth.md
 ```
 
 ### `npx respond`
 
 ```sh
-npx respond <review dir> [harness] [-m <model>] [--effort <level>]
+npx respond <review document> [harness] [-m <model>] [--effort <level>] [-o <folder>]
 ```
 
-Answer each finding in the `review.json` of a review directory. A directory
-without one is refused. The arguments work the same way as
-for [`review`](#review), and the settings come from the `responder` block
+Check a Review Document against the repo and answer each point in it. The
+document can be any review feedback: one of ours, a colleague's review, a
+dump of PR comments. `respond` works out on its own what the feedback is
+about. It is read-only. The arguments work the same way as for
+[`review`](#npx-review), and the settings come from the `responder` block
 in `.review.json` when `-m` is absent.
 
-The response is written into the review directory as `response_<MM>.json`,
-and its path is printed. A review can have any number of responses. If the
-spec changed since the review was written, `respond` prints a warning and
-records `specChanged: true` in the response. Failed output is kept in
-`response_<MM>.failed.log` in the same directory.
+The response is `response.md`, and its path is printed. Running it again
+overwrites `response.md`. Failed output is kept in `response.failed.log`
+beside it.
 
-The response to a code review has `code` and `codeChanged`, and has `spec`
-and `specChanged` only when the review had a spec. `codeChanged` is `null`
-when the review has no `codeSha256`. The harness starts in the current
-directory, not the review's.
+* Our own review: give the Review Folder, or a file in it (`README.md` or a
+  Persona file). A folder must hold a `README.md`. `response.md` goes into
+  that folder, its `README.md` links to it, and the Target named in the front
+  matter is added to the prompt.
+* Any other file: `response.md` goes into
+  `.scratch/review/<base name>/`, where the base name keeps its extension.
+  A directory that is not a Review Folder is an error.
+
+`-o <folder>` names the folder that `response.md` goes into. A folder that
+belongs to a different input or Target is refused, and the error asks for
+`-o`.
 
 ```sh
-npx respond docs/auth/review_01 -m claude-opus-5-5
-# -> docs/auth/review_01/response_01.json
+npx respond .scratch/review/auth.md -m claude-opus-5-5
+# -> .scratch/review/auth.md/response.md
+
+npx respond pr-comments.md -m claude-opus-5-5
+# -> .scratch/review/pr-comments.md/response.md
 ```
 
 ### `npx reviewrespond`
@@ -511,32 +554,30 @@ configured `.review.json` file is required, because this does not take command
 line arguments for model, harness, etc.
 
 ```sh
-npx reviewrespond <target> [--code] [--spec <file>] [--out <dir>]
+npx reviewrespond <target> [--code] [--spec <file>] [-o <folder>]
 ```
 
-The review runs as [`review`](#npx-review) does, with the `reviewer` block of
-[`.review.json`](#reviewjson).
+The review runs as [`review`](#npx-review) does, with the
+`reviewer` block of [`.review.json`](#reviewjson), and the response then
+runs on the Review Folder it wrote, with the `responder` block.
 
-Flags `--code`, `--spec` and `--out` work as they do for [`review`](#npx-review).
+Flags `--code`, `--spec` and `-o` work as they do for
+[`review`](#npx-review). `-o` names the one folder that both steps write.
 
 ```sh
 npx reviewrespond docs/auth.md
-# -> docs/auth/review_01
-# -> docs/auth/review_01/response_01.json
+# -> .scratch/review/auth.md
+# -> .scratch/review/auth.md/response.md
 
-npx reviewrespond src/run.ts --spec docs/run.md
-# -> .scratch/run.ts/review_01
-# -> .scratch/run.ts/review_01/response_01.json
-
-npx reviewrespond src/abc --code --out reviews
-# -> reviews/abc/review_01
-# -> reviews/abc/review_01/response_01.json
+npx reviewrespond src/abc --code -o reviews/abc
+# -> reviews/abc
+# -> reviews/abc/response.md
 ```
 
-The review directory is printed when the review ends, and the path of the
-response file when the response ends. A failure exits with status 1. If the
+The Review Folder is printed when the review ends, and the path of
+`response.md` when the response ends. A failure exits with status 1. If the
 review fails, no response is started. If the response fails, the review is
-kept, and [`respond`](#npx-respond) can be run on its directory.
+kept, and [`respond`](#npx-respond) can be run on its folder.
 
 `npx reviewrespond` only runs this package when it is installed in the
 project, since another package on npm may have the same name.
@@ -600,7 +641,7 @@ Run the built binaries directly from `dist/cli/`:
 
 ```sh
 node ./dist/cli/review.js docs/auth.md -m claude-opus-5-5
-node ./dist/cli/respond.js docs/auth/review_01 -m claude-opus-5-5
+node ./dist/cli/respond.js .scratch/review/auth.md -m claude-opus-5-5
 ```
 
 Or link the package so `review`, `respond` and `reviewrespond` are on your
@@ -625,8 +666,7 @@ Pass a different model after `--`:
 npm start -- -m opus
 ```
 
-The review is written to `example/spec/review_<NN>/`, which git
-ignores.
+The review is written to `.scratch/review/spec.md/`.
 
 ### Run the response
 
@@ -635,7 +675,7 @@ npm run respond
 ```
 
 ```sh
-node ./dist/cli/respond.js ./example/spec/review_01 -m gpt-6.1-terra --effort high
+node ./dist/cli/respond.js .scratch/review/spec.md -m gpt-6.1-terra --effort high
 ```
 
 ## Requirements

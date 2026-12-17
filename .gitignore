@@ -6,5 +6,6 @@ dist
 .agents
 .claude
 WIP.md
-example/**/review_*/
+.scratch/review/
+.running
 .scratch/**/logs

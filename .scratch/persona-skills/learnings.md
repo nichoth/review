@@ -18,3 +18,12 @@ Docs only, no test-first (ADR prose tests would be brittle).
 Added ADR-021, amended ADR-010 header and INDEX rows, added Persona Skill and Persona Answer to the glossary (no existing term covered the answer). No code changes.
 
 ---
+<!-- redeye:entry ticket=persona-skills:4 attempt=1 outcome=done -->
+## 2026-12-16 16:02 -- persona-skills/04 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.27. Checked items: none.
+
+### Agent notes
+Ticket 04: SKILL_NAMES extended to five; init tests cover all five plus names and skip/force for Persona Skills. npm pack lists the new folders (15 files). Tests: 313 pass, lint clean.
+
+---

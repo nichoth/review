@@ -27,3 +27,36 @@ Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.27. Checked items: none.
 Ticket 04: SKILL_NAMES extended to five; init tests cover all five plus names and skip/force for Persona Skills. npm pack lists the new folders (15 files). Tests: 313 pass, lint clean.
 
 ---
+<!-- redeye:entry ticket=persona-skills:3 attempt=1 outcome=done -->
+## 2026-12-17 12:36 -- persona-skills/03 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.53. Checked items: none.
+
+### Agent notes
+# persona-skills 03 notes
+
+- Single form: `--target` with one positional, or one plus a known harness
+  name (`adapterNames()`), is a single-Persona save. Two files with no
+  harness stay a panel (so "missing <file>" is still reported).
+- `--file`/`--dry-run` only with the single form; `-o` with single is a
+  usage error, and `--file` with `-o` is a usage error.
+- Default folder goes through `claimFolder(folder, target, '--file <path>')`
+  (ownership + lock), never `clearFolder`. Name: first free
+  `<persona>.md`, `<persona>-N.md`, each written with `wx`.
+- `--file` skips the folder lock and ownership check (not a Review Folder).
+- Dry run on a folder that does not exist yet does not create it.
+- Item 1 done (commit "one Persona Answer writes a Persona file").
+- All items done. Tests: 9 new in test/save.test.ts (single-Persona
+  section at the end). Mutation-checked: clearing the folder, ignoring
+  --dry-run, and removing the --file/-o check each turn tests red.
+- `-o` with a single answer says "-o takes three answers, not one" (no
+  --file mention) so the --file/-o test pins its own check.
+- `claimFolder` gained an optional third arg naming the flag in its
+  "write somewhere else" hint.
+- SKILL.md save steps run by hand against dist/cli/review.js: dry-run,
+  save, -2 suffix, --file, existing --file -> exit 1. All as described.
+- test/helpers/answers.ts needed no change. README not updated (later
+  docs ticket per spec).
+- npm run lint and npm test (309/309) pass.
+
+---

@@ -22,6 +22,7 @@ import {
     runMeta,
     TargetError,
     writePersonaFile,
+    writePersonaFileAt,
     writeReadme
 } from './review-directory.ts'
 import {
@@ -38,11 +39,14 @@ type Who = { model:string, harness:string, effort:string|null }
  * `review save <auditor> <adversary> <pragmatist> [harness]
  *     --target <path> [--spec <path>] -m <model> [--effort <level>]
  *     [--out <dir>]` for a panel, or
+ * `review save <answer> [harness] --target <path> [--spec <path>]
+ *     -m <model> [--effort <level>] [--file <path>] [--dry-run]` for one
+ *     Persona, or
  * `review save <answer> [harness] --response <file> -m <model>
  *     [--effort <level>] [--out <folder>]` for a response.
  * Validates an agent's output and writes it as `review` or `respond`
  * would. No harness is started and nothing is retried. Returns the path
- * of the Review Folder or `response.md`.
+ * of the Review Folder, the Persona file or `response.md`.
  */
 export function save (argv:string[]):string {
     let args
@@ -61,9 +65,10 @@ export function save (argv:string[]):string {
         }
         throw err
     }
-    return args.response === undefined ?
-        savePanel(args, who) :
-        saveResponse(args.files[0]!, args.response, args.out, who)
+    if (args.response !== undefined) {
+        return saveResponse(args.files[0]!, args.response, args.out, who)
+    }
+    return args.single ? saveOne(args, who) : savePanel(args, who)
 }
 
 export { SaveError }
@@ -126,13 +131,7 @@ function savePanel (
     args:{ files:string[], target?:string, spec?:string, out?:string },
     who:Who
 ):string {
-    let target
-    try {
-        target = readTarget(args.target!, args)
-    } catch (err) {
-        if (err instanceof TargetError) throw new SaveError(err.message)
-        throw err
-    }
+    const target = readTargetOf(args)
     const answers = readAnswers(args.files)
     const meta = runMeta(target, who)
     const reviewDir = target.folder
@@ -161,6 +160,108 @@ function savePanel (
         releaseFolder(reviewDir)
     }
     return reviewDir
+}
+
+function readTargetOf (
+    args:{ target?:string, spec?:string, out?:string }
+) {
+    try {
+        return readTarget(args.target!, args)
+    } catch (err) {
+        if (err instanceof TargetError) throw new SaveError(err.message)
+        throw err
+    }
+}
+
+// One Persona's answer, validated.
+function readAnswer (file:string):PersonaAnswer {
+    const input = readJson(file)
+    const problems = validatePersonaAnswer(input)
+    if (problems.length) {
+        throw new SaveError(`invalid answer:\n${
+            problems.map(problem => `${file}: ${problem}`).join('\n')}`)
+    }
+    return input as PersonaAnswer
+}
+
+// The names a Persona file may take in a folder, in order.
+function * personaNames (persona:Persona):Generator<string> {
+    yield `${persona}.md`
+    for (let n = 2; ; n++) yield `${persona}-${n}.md`
+}
+
+function freeName (folder:string, persona:Persona):string {
+    for (const name of personaNames(persona)) {
+        if (!fs.existsSync(path.join(folder, name))) {
+            return path.join(folder, name)
+        }
+    }
+    throw new Error('unreachable')
+}
+
+/**
+ * Save one Persona's answer as a Persona file, beside what its folder
+ * holds. Never replaces, removes or edits any other file.
+ */
+function saveOne (
+    args:{
+        files:string[],
+        target?:string,
+        spec?:string,
+        file?:string,
+        dryRun:boolean
+    },
+    who:Who
+):string {
+    const answer = readAnswer(args.files[0]!)
+    const target = readTargetOf({ target: args.target, spec: args.spec })
+    if (args.file !== undefined) {
+        const file = path.resolve(args.file)
+        if (fs.existsSync(file)) {
+            throw new SaveError(`a file is already there: ${args.file}`)
+        }
+        if (args.dryRun) return file
+        try {
+            fs.mkdirSync(path.dirname(file), { recursive: true })
+            writePersonaFileAt(file, target, runMeta(target, who), answer)
+        } catch (err) {
+            if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+                throw new SaveError(`a file is already there: ${args.file}`)
+            }
+            throw new SaveError(`cannot write: ${args.file}`)
+        }
+        return file
+    }
+    const folder = target.folder
+    // A dry run on a folder that is not there yet has nothing to check.
+    if (args.dryRun && !fs.existsSync(folder)) {
+        return path.join(folder, `${answer.persona}.md`)
+    }
+    try {
+        claimFolder(folder, target.path, '--file <path>')
+    } catch (err) {
+        if (err instanceof FolderError) throw new SaveError(err.message)
+        throw new SaveError(`cannot create a review folder in: ${folder}`)
+    }
+    try {
+        if (args.dryRun) return freeName(folder, answer.persona)
+        const meta = runMeta(target, who)
+        for (const name of personaNames(answer.persona)) {
+            const file = path.join(folder, name)
+            try {
+                writePersonaFileAt(file, target, meta, answer)
+                return file
+            } catch (err) {
+                // Taken since the check: move on to the next name.
+                if ((err as NodeJS.ErrnoException).code !== 'EEXIST') {
+                    throw err
+                }
+            }
+        }
+        throw new Error('unreachable')
+    } finally {
+        releaseFolder(folder)
+    }
 }
 
 function saveResponse (

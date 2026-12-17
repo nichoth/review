@@ -114,6 +114,13 @@ Single-context layout. See `docs/agents/domain.md`.
   `writeDocumentResponse` in `src/respond-run.ts`, the same two steps as
   `respond`, so keep them the only writers of `response.md`. Test it with
   `runBin(REVIEW_BIN, ['save', ...])` in `test/save.test.ts`.
+* `review save <answer> --target` (one file, or one plus a known harness
+  name) saves one Persona (`saveOne` in `src/save.ts`): it claims the
+  default folder for ownership and the lock but never calls
+  `clearFolder`, and writes the first free `<persona>.md`,
+  `<persona>-2.md`, ... with `wx`. `--file` (no lock) and `--dry-run`
+  belong to this form only, `-o` to the panel. The Persona Skills'
+  `SKILL.md` save steps name these flags.
 * The in-session counterpart of `respond` is `skills/respond/SKILL.md`.
 * `review` and `review save` both build the Review Folder through
   `src/review-directory.ts` (Target reading and hashing, Review Folder,

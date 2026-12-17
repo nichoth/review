@@ -1,4 +1,5 @@
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util'
+import { adapterNames } from './harness/index.ts'
 
 export class UsageError extends Error {}
 
@@ -41,7 +42,8 @@ export function parseCommandArgs (argv:string[]) {
 
 /**
  * Parse the arguments of `review save`: three Persona answer files with
- * `--target`, or one response file with `--response`.
+ * `--target`, one with `--target` for a single Persona, or one response
+ * file with `--response`.
  */
 export function parseSaveArgs (argv:string[]) {
     const parsed = parse(argv, {
@@ -49,9 +51,13 @@ export function parseSaveArgs (argv:string[]) {
         target: { type: 'string' },
         spec: { type: 'string' },
         out: { type: 'string', short: 'o' },
+        file: { type: 'string' },
+        'dry-run': { type: 'boolean' },
         response: { type: 'string' }
     })
-    const { model, effort, target, spec, out, response } = parsed.values
+    const { model, effort, target, spec, out, file, response } =
+        parsed.values
+    const dryRun = !!parsed.values['dry-run']
     // Which of the two is being saved.
     if ((target === undefined) === (response === undefined)) {
         throw new UsageError('one of --target or --response is required')
@@ -59,17 +65,44 @@ export function parseSaveArgs (argv:string[]) {
     if (target === '') throw new UsageError('--target needs a path')
     if (response === '') throw new UsageError('--response needs a file')
     if (out === '') throw new UsageError('--out needs a folder')
+    if (file === '') throw new UsageError('--file needs a path')
     // A Review Document is not a Target, so it has no Spec.
     if (response !== undefined && spec !== undefined) {
         throw new UsageError('--spec cannot be used with --response')
     }
-    const count = target === undefined ? 1 : 3
-    const files = parsed.positionals.slice(0, count)
-    const [harness, ...rest] = parsed.positionals.slice(count)
+    // One answer, alone or before a harness name, saves one Persona.
+    const given = parsed.positionals
+    const single = target !== undefined && (given.length === 1 ||
+        (given.length === 2 && adapterNames().includes(given[1]!)))
+    if (file !== undefined && out !== undefined) {
+        throw new UsageError('--file and -o cannot be combined')
+    }
+    if (!single && (file !== undefined || dryRun)) {
+        throw new UsageError(
+            '--file and --dry-run take one answer and --target')
+    }
+    if (single && out !== undefined) {
+        throw new UsageError('-o takes three answers, not one')
+    }
+    const count = target === undefined || single ? 1 : 3
+    const files = given.slice(0, count)
+    const [harness, ...rest] = given.slice(count)
     if (files.length < count) throw new UsageError('missing <file> argument')
     if (rest.length) throw new UsageError('too many arguments')
     if (!model) throw new UsageError('missing -m <model>')
-    return { files, harness, model, effort, target, spec, out, response }
+    return {
+        files,
+        harness,
+        model,
+        effort,
+        target,
+        spec,
+        out,
+        response,
+        single,
+        file,
+        dryRun
+    }
 }
 
 /**

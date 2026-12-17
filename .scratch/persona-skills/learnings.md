@@ -60,3 +60,31 @@ Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.53. Checked items: none.
 - npm run lint and npm test (309/309) pass.
 
 ---
+<!-- redeye:entry ticket=persona-skills:5 attempt=1 outcome=done -->
+## 2026-12-17 12:40 -- persona-skills/05 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.74. Checked items: "Every `review save` and `review init` command added to the README runs as written against the built bin (with a fake or real harness where one is needed)", "The README's contents list matches its headings after `npm run toc`", "`npm run lint` passes".
+
+### Agent notes
+# persona-skills 05 notes
+
+Docs only (README.md), so no test-first: a test would assert README prose,
+which the spec and CLAUDE.md rule out. Verified instead by running every
+added command against dist/cli/review.js in a temp git repo.
+
+- Intro, Start and `init` now say five skills; `init --skills` example
+  added (ran: installs and links all five).
+- `review save`: single-answer synopsis line, a bullet pointing to a new
+  `#### One Persona` subsection (h4, so not in the toc at maxdepth 3)
+  covering default path, -N suffix, `--file`, `--dry-run`, `-o`/`--file`
+  conflict, ownership and `.running`. Each example ran and printed the
+  path shown in its `# ->` comment.
+- Skills: "Install Both Skills" -> "Install All Skills"; new
+  "Persona Skills" section: `skills add --skill <persona>`, slash commands
+  with Target and optional Spec, kind rules, save question, additive save,
+  `--rename` for name clashes (from the spec, not checked externally).
+- Lens wording taken from the Persona prompts (correctness, security,
+  maintainability).
+- npm run toc, npm run lint clean, npm test 309/309.
+
+---

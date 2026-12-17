@@ -474,3 +474,32 @@ test('one answer writes its Persona file in the Review Folder', () => {
     assert.equal(fields['target'], '../../../src/run.ts')
     assert.ok(!exists(RUN_FOLDER, 'README.md'))
 })
+
+test('a second save of a Persona writes a new file', () => {
+    const { saveOne, read } = setupOne()
+    assert.equal(saveOne().status, 0)
+    const first = read(RUN_FOLDER, 'auditor.md')
+    const res = saveOne()
+    assert.equal(res.status, 0, res.stderr)
+    assert.equal(res.stdout.trim(), path.join(RUN_FOLDER, 'auditor-2.md'))
+    assert.equal(frontMatter(read(RUN_FOLDER, 'auditor-2.md'))['persona'],
+        'auditor')
+    assert.equal(read(RUN_FOLDER, 'auditor.md'), first)
+})
+
+test('a save beside a full review leaves its files as they were', () => {
+    const { files, made, saveOne, at, read } = setupOne()
+    made(['save', ...files, ...ON_CODE])
+    fs.writeFileSync(at(RUN_FOLDER, 'response.md'), 'answered\n')
+    const before = Object.fromEntries(fs.readdirSync(at(RUN_FOLDER))
+        .map(name => [name, read(RUN_FOLDER, name)]))
+    const res = saveOne([], files[1]!)
+    assert.equal(res.status, 0, res.stderr)
+    assert.equal(res.stdout.trim(),
+        path.join(RUN_FOLDER, 'adversary-2.md'))
+    for (const [name, text] of Object.entries(before)) {
+        assert.equal(read(RUN_FOLDER, name), text, name)
+    }
+    assert.deepEqual(fs.readdirSync(at(RUN_FOLDER)).sort(),
+        [...Object.keys(before), 'adversary-2.md'].sort())
+})

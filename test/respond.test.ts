@@ -455,6 +455,16 @@ const panel = () => ({
     pragmatist: [envelope(answerOf('pragmatist'))]
 })
 
+// `review` also writes markdown, which makes `respond` take the folder as
+// a Review Folder. Drop it, to leave what an older version wrote.
+function asOldReview (dir:string, review:string):void {
+    for (const name of fs.readdirSync(path.join(dir, review))) {
+        if (name.endsWith('.md')) {
+            fs.rmSync(path.join(dir, review, name))
+        }
+    }
+}
+
 test('answers a spec review that was written with --out', () => {
     const { dir, run } = setup()
     const reviewer = installFakeHarness(dir, 'claude', {
@@ -464,6 +474,7 @@ test('answers a spec review that was written with --out', () => {
         ['docs/auth.md', '-m', 'claude-opus-5-5', '--out', 'reviews'],
         { cwd: dir, pathDirs: [reviewer.dir] })
     assert.equal(made.status, 0, made.stderr)
+    asOldReview(dir, made.stdout.trim())
 
     const res = run([made.stdout.trim(), '-m', 'claude-opus-5-5'])
     assert.equal(res.status, 0, res.stderr)
@@ -594,6 +605,7 @@ function reviewDirectory (
         { cwd: dir, pathDirs: [reviewer.dir] })
     assert.equal(made.status, 0, made.stderr)
     const review = made.stdout.trim()
+    asOldReview(dir, review)
 
     const responder = installFakeHarness(bins, 'claude', {
         outputs: [VALID]

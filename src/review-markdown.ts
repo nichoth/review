@@ -95,3 +95,22 @@ export function renderReadme (
     ]
     return `${front}${body.join('\n').trimEnd()}\n`
 }
+
+/**
+ * `README.md` with a link to `response.md` added to its file index, when
+ * it has none. Nothing else changes.
+ */
+export function addResponseLink (readme:string):string {
+    if (readme.includes('](response.md)')) return readme
+    const lines = readme.split('\n')
+    const heading = lines.indexOf('## Files')
+    if (heading === -1) return readme
+    let last = -1
+    for (let i = heading + 1; i < lines.length; i++) {
+        if (lines[i]!.startsWith('- ')) last = i
+        else if (lines[i]!.startsWith('#')) break
+    }
+    if (last === -1) return readme
+    lines.splice(last + 1, 0, '- [Response](response.md)')
+    return lines.join('\n')
+}

@@ -33,6 +33,7 @@ const persona = (name:string) =>
 // One verdict for the finding of each Persona.
 const RESPONSES = JSON.stringify({
     responses: ['AUD-001', 'ADV-001', 'PRA-001'].map(id => ({
+        point: `the point of ${id}`,
         id,
         verdict: 'confirmed',
         reasoning: 'because',
@@ -96,21 +97,21 @@ test('writes a review, then a response to it', () => {
     assert.equal(res.status, 0, res.stderr)
 
     const reviewDir = path.join('.scratch', 'review', 'auth.md')
-    const response = path.join(reviewDir, 'response_01.json')
+    const response = path.join(reviewDir, 'response.md')
     assert.equal(res.stdout, `${reviewDir}\n${response}\n`)
     assert.deepEqual(fs.readdirSync(path.join(dir, reviewDir)).sort(), [
         'README.md',
         'adversary.md',
         'auditor.md',
         'pragmatist.md',
-        'response_01.json',
+        'response.md',
         'review.json'
     ])
     assert.equal(claude.calls().length, 3)
-    // The responder reads the Review File, so it ran after the panel.
+    // The responder reads the README, so it ran after the panel.
     assert.equal(codex.calls().length, 1)
     const prompt = codex.calls()[0]!.at(-1)!
-    assert.ok(prompt.includes(path.join(dir, reviewDir, 'review.json')))
+    assert.ok(prompt.includes(path.join(dir, reviewDir, 'README.md')))
 })
 
 // The run stopped before it started anything.
@@ -274,7 +275,7 @@ test('a failing Persona stops the run before the responder', () => {
 
 test('a failed response keeps the review and names its directory', () => {
     const { dir, codex, run } =
-        setup({ answers: [JSON.stringify({ responses: [] })] })
+        setup({ answers: [JSON.stringify({})] })
     const res = run(['auth.md'])
     assert.equal(res.status, 1)
 
@@ -286,7 +287,7 @@ test('a failed response keeps the review and names its directory', () => {
         'adversary.md',
         'auditor.md',
         'pragmatist.md',
-        'response_01.failed.log',
+        'response.failed.log',
         'review.json'
     ])
     const review = JSON.parse(
@@ -345,4 +346,14 @@ test('--code on a Spec is rejected before any harness runs', () => {
     assert.equal(res.status, 1)
     assert.ok(res.stderr.includes('--code'), res.stderr)
     nothingRan(repo)
+})
+
+test('--out holds the review and the response together', () => {
+    const { dir, run } = setup()
+    const res = run(['auth.md', '--out', path.join('a', 'b')])
+    assert.equal(res.status, 0, res.stderr)
+    const files = fs.readdirSync(path.join(dir, 'a', 'b'))
+    assert.ok(files.includes('response.md'), files.join())
+    assert.ok(files.includes('README.md'), files.join())
+    assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
 })

@@ -36,7 +36,13 @@ import {
     specResponse
 } from './response.ts'
 import { renderResponse } from './response-markdown.ts'
-import { responseOwner, reviewFolder } from './review-folder.ts'
+import {
+    responseOwner,
+    reviewFolder,
+    reviewTargets,
+    targetOf
+} from './review-folder.ts'
+import { addResponseLink } from './review-markdown.ts'
 import { runWithRetry } from './run.ts'
 import { createProgress } from './progress.ts'
 
@@ -255,36 +261,70 @@ export async function runResponse (
 export interface DocumentInput {
     // The Review Document as it was given, for the Progress Display.
     name:string;
+    // The file sent to the responder.
     path:string;
     folder:string;
+    // What our own review is about, when the input is one.
+    target?:string;
 }
 
 /**
- * Find the Review Document and the folder its response goes in. Fails
- * before anything is written when the folder belongs to another input.
+ * Whether a directory holds the output of a review: a markdown file with
+ * a `target` in its front matter.
+ */
+export function isReviewFolder (dir:string):boolean {
+    return reviewTargets(dir).length > 0
+}
+
+/**
+ * Find the Review Document and the folder its response goes in. Our own
+ * review is a Review Folder, or a file directly inside one. Fails before
+ * anything is written when the folder belongs to another input or Target.
  */
 export function readDocument (
     name:string,
     out:string|undefined
 ):DocumentInput {
-    const docPath = path.resolve(name)
-    let isFile:boolean
+    const given = path.resolve(name)
+    let stat:fs.Stats
     try {
-        isFile = fs.statSync(docPath).isFile()
+        stat = fs.statSync(given)
     } catch {
         throw new CommandError(`cannot read review document: ${name}`)
     }
-    if (!isFile) {
+    let docPath = given
+    let ours:string|undefined
+    if (stat.isDirectory()) {
+        if (!isReviewFolder(given)) {
+            throw new CommandError(`not a review document: ${name}`)
+        }
+        docPath = path.join(given, 'README.md')
+        if (!fs.existsSync(docPath)) {
+            throw new CommandError(
+                `${name} has no README.md, so its review is not complete`)
+        }
+        ours = given
+    } else if (stat.isFile()) {
+        if (isReviewFolder(path.dirname(given))) ours = path.dirname(given)
+    } else {
         throw new CommandError(`not a review document: ${name}`)
     }
-    const folder = reviewFolder(name, out)
-    const owner = responseOwner(folder)
-    if (owner !== undefined && !sameFile(owner, docPath)) {
-        throw new CommandError(
-            `${path.relative(process.cwd(), folder)} holds a response to ` +
-            'another input; use -o <folder> to write somewhere else')
+    const target = ours === undefined ? undefined : targetOf(docPath)
+    const folder = out !== undefined || ours === undefined ?
+        reviewFolder(name, out) :
+        ours
+    if (folder !== ours) {
+        const rel = path.relative(process.cwd(), folder)
+        const taken = reviewTargets(folder)
+            .some(t => target === undefined || !sameFile(t, target))
+        const owner = responseOwner(folder)
+        if (taken || (owner !== undefined && !sameFile(owner, docPath))) {
+            throw new CommandError(
+                `${rel} holds a review or a response to something else; ` +
+                'use -o <folder> to write somewhere else')
+        }
     }
-    return { name, path: docPath, folder }
+    return { name, path: docPath, folder, target }
 }
 
 function sameFile (a:string, b:string):boolean {
@@ -303,11 +343,12 @@ function sameFile (a:string, b:string):boolean {
  * replacing any there. Prints the path, relative to the cwd.
  */
 export async function runDocumentResponse (
-    { name, path: docPath, folder }:DocumentInput,
+    { name, path: docPath, folder, target }:DocumentInput,
     { resolved, adapter }:Responder
 ):Promise<string> {
     const prompt = `${fs.readFileSync(DOCUMENT_PROMPT_PATH, 'utf8')}\n` +
-        `Review document: ${docPath}\n`
+        `Review document: ${docPath}\n` +
+        (target === undefined ? '' : `Target: ${target}\n`)
     const progress = createProgress({
         action: 'Responding to',
         name,
@@ -338,16 +379,26 @@ export async function runDocumentResponse (
         }
         throw new CommandError(result.error)
     }
-    const text = renderResponse(path.relative(folder, docPath), {
-        model: resolved.model,
-        harness: adapter.name,
-        effort: resolved.effort,
-        commit: headCommit(path.dirname(docPath)),
-        createdAt: now()
-    }, result.value.responses)
+    const text = renderResponse(
+        path.relative(folder, docPath),
+        target === undefined ? undefined : path.relative(folder, target),
+        {
+            model: resolved.model,
+            harness: adapter.name,
+            effort: resolved.effort,
+            commit: headCommit(path.dirname(target ?? docPath)),
+            createdAt: now()
+        },
+        result.value.responses)
     fs.mkdirSync(folder, { recursive: true })
     const written = path.join(folder, 'response.md')
     fs.writeFileSync(written, text)
+    const readme = path.join(folder, 'README.md')
+    if (targetOf(readme) !== undefined) {
+        const before = fs.readFileSync(readme, 'utf8')
+        const after = addResponseLink(before)
+        if (after !== before) fs.writeFileSync(readme, after)
+    }
     process.stdout.write(`${path.relative(cwd, written)}\n`)
     return written
 }

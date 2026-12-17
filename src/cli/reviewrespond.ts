@@ -5,10 +5,10 @@ import { CommandError } from '../command.ts'
 import { loadConfig, requireRoles, ConfigError } from '../config.ts'
 import { preflightReview, runReview } from '../review-run.ts'
 import {
-    readReview,
+    readDocument,
     resolveResponder,
     responderSettings,
-    runResponse
+    runDocumentResponse
 } from '../respond-run.ts'
 
 function fail (message:string):never {
@@ -22,7 +22,8 @@ async function respondTo (
     responder:ReturnType<typeof resolveResponder>
 ):Promise<void> {
     try {
-        await runResponse(readReview(reviewDir), responder)
+        await runDocumentResponse(
+            readDocument(reviewDir, undefined), responder)
     } catch (err) {
         if (!(err instanceof CommandError)) throw err
         throw new CommandError(

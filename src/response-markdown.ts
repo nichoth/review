@@ -18,16 +18,18 @@ function renderAnswer (r:DocumentResponse):string {
 
 /**
  * The text of `response.md`. `input` is the Review Document's path
- * relative to the folder.
+ * relative to the folder, and `target` the Target it answers about, when
+ * known.
  */
 export function renderResponse (
     input:string,
+    target:string|undefined,
     meta:ResponseMetadata,
     responses:DocumentResponse[]
 ):string {
     const counts = Object.fromEntries(VERDICTS.map(
         v => [v, responses.filter(r => r.verdict === v).length]))
-    const front = writeFrontMatter({ input, ...meta, counts })
+    const front = writeFrontMatter({ input, target, ...meta, counts })
     return `${front}# Response\n\n` +
         responses.map(renderAnswer).join('\n\n') + '\n'
 }

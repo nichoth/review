@@ -306,6 +306,10 @@ test('respond rejects a review with neither spec nor code', () => {
     assert.equal(run(ARGS).status, 0)
     const { code: _code, ...neither } = read(1)
     fs.writeFileSync(reviewPath(1), JSON.stringify(neither))
+    // Without its markdown, this is a directory of an older version.
+    for (const name of fs.readdirSync(reviewDir(1))) {
+        if (name.endsWith('.md')) fs.rmSync(path.join(reviewDir(1), name))
+    }
     const res = runBin(RESPOND_BIN, [reviewDir(1), '-m', 'opus'], {
         cwd: dir,
         pathDirs: [harness.dir]

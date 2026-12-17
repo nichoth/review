@@ -106,6 +106,42 @@ function owners (folder:string):string[] {
 }
 
 /**
+ * The Targets that the files of a folder say they review, as absolute
+ * paths. Empty when the folder is not a Review Folder.
+ */
+export function reviewTargets (folder:string):string[] {
+    let names:string[]
+    try {
+        names = fs.readdirSync(folder)
+    } catch {
+        return []
+    }
+    const found:string[] = []
+    for (const name of names) {
+        if (!name.endsWith('.md')) continue
+        const target = targetOf(path.join(folder, name))
+        if (target !== undefined) found.push(target)
+    }
+    return found
+}
+
+/**
+ * The Target a markdown file's front matter names, as an absolute path,
+ * or undefined when it has none.
+ */
+export function targetOf (file:string):string|undefined {
+    try {
+        const target =
+            parseFrontMatter(fs.readFileSync(file, 'utf8'))?.['target']
+        return typeof target === 'string' ?
+            path.resolve(path.dirname(file), target) :
+            undefined
+    } catch {
+        return undefined
+    }
+}
+
+/**
  * Take a Review Folder for a run on `target`: create it, hold its lock,
  * and empty it of an earlier review of the same Target. Throws a
  * `FolderError` when another run holds it, or when it belongs to a

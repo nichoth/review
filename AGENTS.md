@@ -80,8 +80,15 @@ Single-context layout. See `docs/agents/domain.md`.
   kept as JSON. Front matter is `src/front-matter.ts`; tests read it with
   `test/helpers/front-matter.ts` (`test/respond-document.test.ts`). The
   prompt is `skills/respond/document-prompt.md`; the schema and
-  `validateDocumentResponse` check shape only. A directory input still
-  takes the old path below until it is removed.
+  `validateDocumentResponse` check shape only. Our own review is a Review
+  Folder (a folder holding a `.md` with a `target` in its front matter,
+  `isReviewFolder`) or a file directly in one: `readDocument` sends its
+  `README.md` (or that file), writes `response.md` beside it (or to `-o`),
+  adds `Target:` to the prompt, and `addResponseLink` adds the README
+  link. `reviewrespond` calls the same two functions on the folder. A
+  directory with `review.json` and no markdown still takes the old path
+  below until it is removed; tests of that path strip the `.md` files
+  that `review` writes (`asOldReview` in `test/respond.test.ts`).
 * `respond` on a review directory takes a review directory and reads its `review.json`. Response
   files go beside it: `response_<MM>.json` and
   `response_<MM>.failed.log` (`writeResponse`, `writeResponseFailedLog`

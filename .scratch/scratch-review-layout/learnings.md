@@ -125,3 +125,20 @@ Not done: README.md still describes the old layout (not in Touches; the
 docs ticket owns it), docs/GLOSSARY.md likewise.
 
 ---
+<!-- redeye:entry ticket=scratch-review-layout:9 attempt=1 outcome=done -->
+## 2026-12-16 16:30 -- scratch-review-layout/09 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.48. Checked items: none.
+
+### Agent notes
+# Ticket 09 notes
+Docs/config only, so no test-first (per instructions). README rewritten for
+Review Root/Folder, -o, respond on any Review Document, save --target/--response,
+review hash, reviewrespond one folder; toc regenerated. Glossary: 3 new terms,
+5 retired marked. .gitignore: .scratch/review/ and .running replace example/**/review_*/.
+package.json respond script -> ./.scratch/review/spec.md. Removed old-layout
+example/*.json. AGENTS.md needed no change (only retired-term note remains).
+lint clean, npm test 296/296. Spot-checked `review hash` on the built bin; did
+not run real-harness commands.
+
+---

@@ -18,4 +18,7 @@ Started: 2026-12-17T20:31:03.075Z
   branch: review--persona-skills-04-init-installs-persona-skills
   exit: 0
   completed: 2026-12-17T00:11:51.181Z
-- [ ] 05-readme-persona-skills.md
+- [x] 05-readme-persona-skills.md
+  branch: review--persona-skills-05-readme-persona-skills
+  exit: 0
+  completed: 2026-12-17T20:40:52.953Z

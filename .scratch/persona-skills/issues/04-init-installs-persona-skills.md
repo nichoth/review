@@ -18,18 +18,18 @@ See `.scratch/persona-skills/spec.md`, "`review init`".
 **Touches:** `src/init.ts` (`SKILL_NAMES`), `test/init.test.ts`
 (`SKILLS`), `AGENTS.md` lines about `review init`.
 
-**Status:** ready-for-agent
+**Status:** done
 
 All through `runBin(REVIEW_BIN, ['init', ...])` in a temp dir
 (Seam 2):
 
-- [ ] The existing loops over skill names cover all five: each folder
+- [x] The existing loops over skill names cover all five: each folder
       is installed under `.agents/skills/`, and its link in
       `.claude/skills/` points at it, for `init`, `init --force` and
       `init --skills`
-- [ ] An installed Persona Skill folder holds a `SKILL.md` and the
+- [x] An installed Persona Skill folder holds a `SKILL.md` and the
       same file names as its source folder in the package (compare
       names, not contents)
-- [ ] A Persona Skill folder already installed is skipped without
+- [x] A Persona Skill folder already installed is skipped without
       `--force` and replaced with it, as for `review`
-- [ ] `npm run lint` and `npm test` pass
+- [x] `npm run lint` and `npm test` pass

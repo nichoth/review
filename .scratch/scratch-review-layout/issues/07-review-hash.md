@@ -27,7 +27,7 @@ or `src/metadata.ts` (the shared hashing, `snapshotDirectory`),
 `src/args.ts` (a parser for `hash`), a new `test/hash.test.ts`,
 `AGENTS.md` lines this makes false.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] For a file, stdout equals the `sha256` in the front matter of a
       review of the same path

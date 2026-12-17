@@ -36,21 +36,21 @@ front matter modules from tickets 02 and 03, the `README.md` renderer
 `test/respond.test.ts`, `test/reviewrespond.test.ts`, `AGENTS.md` lines
 this makes false.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `respond` on a Review Folder writes `response.md` into it, and the
+- [x] `respond` on a Review Folder writes `response.md` into it, and the
       prompt the fake harness records contains the Target path and the
       folder's `README.md`
-- [ ] `respond` on a Persona file inside a Review Folder writes
+- [x] `respond` on a Persona file inside a Review Folder writes
       `response.md` into that folder, and the prompt contains that file
-- [ ] `respond` on a Review Folder with no `README.md` exits 1 before
+- [x] `respond` on a Review Folder with no `README.md` exits 1 before
       any harness starts
-- [ ] After a response, the parsed links of the folder's `README.md`
+- [x] After a response, the parsed links of the folder's `README.md`
       include `response.md`, and its other links and front matter are
       unchanged; a second response does not add a second link
-- [ ] `-o` puts `response.md` in the named folder instead
-- [ ] A foreign file whose default folder is owned by a Target exits 1
+- [x] `-o` puts `response.md` in the named folder instead
+- [x] A foreign file whose default folder is owned by a Target exits 1
       before any harness starts and stderr names `-o`
-- [ ] A directory that is not a Review Folder is an error
-- [ ] `reviewrespond` leaves the Persona files, `README.md` and
+- [x] A directory that is not a Review Folder is an error
+- [x] `reviewrespond` leaves the Persona files, `README.md` and
       `response.md` in one Review Folder, and with `-o` in that folder

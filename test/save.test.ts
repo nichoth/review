@@ -503,3 +503,45 @@ test('a save beside a full review leaves its files as they were', () => {
     assert.deepEqual(fs.readdirSync(at(RUN_FOLDER)).sort(),
         [...Object.keys(before), 'adversary-2.md'].sort())
 })
+
+test('--file names the file, and never replaces one', () => {
+    const { saveOne, read, exists, at } = setupOne()
+    const file = path.join('notes', 'mine.md')
+    const res = saveOne(['--file', file])
+    assert.equal(res.status, 0, res.stderr)
+    assert.equal(res.stdout.trim(), file)
+    const fields = frontMatter(read(file))
+    assert.equal(fields['persona'], 'auditor')
+    assert.equal(fields['target'], '../src/run.ts')
+    assert.ok(!exists('.scratch'))
+    fs.writeFileSync(at('taken.md'), 'mine\n')
+    const again = saveOne(['--file', 'taken.md'])
+    assert.equal(again.status, 1, again.stdout)
+    assert.equal(read('taken.md'), 'mine\n')
+})
+
+test('--dry-run prints the path a save then writes', () => {
+    const { saveOne, exists, read } = setupOne()
+    for (const expected of ['auditor.md', 'auditor-2.md']) {
+        const dry = saveOne(['--dry-run'])
+        assert.equal(dry.status, 0, dry.stderr)
+        const said = dry.stdout.trim()
+        assert.equal(said, path.join(RUN_FOLDER, expected))
+        assert.ok(!exists(said))
+        const res = saveOne()
+        assert.equal(res.stdout.trim(), said)
+        assert.ok(exists(said))
+    }
+    const dry = saveOne(['--dry-run', '--file', 'out.md'])
+    assert.equal(dry.stdout.trim(), 'out.md')
+    assert.ok(!exists('out.md'))
+    assert.ok(!exists(RUN_FOLDER, 'auditor-3.md'))
+    assert.ok(read(RUN_FOLDER, 'auditor.md'))
+})
+
+test('a dry run on a new Target leaves no folder', () => {
+    const { saveOne, exists } = setupOne()
+    const dry = saveOne(['--dry-run'])
+    assert.equal(dry.status, 0, dry.stderr)
+    assert.ok(!exists('.scratch'))
+})

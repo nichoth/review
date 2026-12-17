@@ -2,35 +2,35 @@
 name: respond
 disable-model-invocation: true
 description: >
-   Answer every finding of a spec or code review directory and save the
-   verdicts in it as a numbered response JSON file. Use when asked to
-   respond to a review.
+   Answer a Review Document, our own review or any review feedback, and
+   save the answers as response.md. Use when asked to respond to a review.
 ---
 
 # Respond to a review
 
-1. The user names a review directory, such as `.scratch/run.ts/review_01`.
-   Read `review.json` in it. If there is none, the review is incomplete:
-   say so and stop.
-2. A review with a `code` field is a code review; any other is a spec
-   review. Read the matching prompt in this folder and follow it, with one
-   response for each Finding. It describes the JSON you must produce.
-    - Spec review: `prompt.md`.
-    - Code review: `code-prompt.md`.
-
-   Where the prompt says a path is named at the end of it, the review file
-   is that `review.json`, and the code and spec are its `code` and `spec`
-   fields. They are relative to the review directory. A code review without
-   `spec` has no `Spec file:`.
+1. The user names a Review Document: a markdown file with review
+   feedback, or one of our Review Folders under `.scratch/review/`. For a
+   Review Folder, read its `README.md`; if there is none, the review is
+   incomplete: say so and stop. For a file inside a Review Folder, read
+   that file.
+2. Read `document-prompt.md` in this folder and follow it. It describes the
+   JSON you must produce. Where it says the document is named at the end of
+   it, that is the file you read. When the document is one of ours, its
+   front matter has a `target`, the path of what was reviewed, relative to
+   the folder; read it too.
 3. Write the JSON object to a temp file outside the repo, in a folder made
    with `mktemp -d`. The temp file is the only file you write.
 4. Save it, from the repo root, passing the model you are running as, and
    optionally the harness and `--effort`:
 
    ```sh
-   npx review save <tmp>/response.json --review <review dir> -m <model>
+   npx review save <tmp>/response.json --response <document> -m <model>
    ```
 
-   The command checks the answers, writes `response_<MM>.json` in the
-   review directory, and prints its path.
-5. If it reports validation errors, fix the JSON and run it again.
+   `<document>` is the path the user named. The command checks the answers
+   and writes `response.md`: in the Review Folder when the document is one
+   of ours (adding its link to `README.md`), else in
+   `.scratch/review/<base name>/`. `-o <folder>` names the folder instead.
+   It prints the path.
+5. If it reports validation errors, fix the JSON and run it again. If it
+   says the folder belongs to something else, run it again with `-o`.

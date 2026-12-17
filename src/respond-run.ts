@@ -14,6 +14,7 @@ import {
     documentResponseSchema,
     responseContentSchema,
     validateDocumentResponse,
+    type DocumentResponse,
     type DocumentResponseContent,
     validateResponseContent,
     validateReviewFile,
@@ -339,6 +340,37 @@ function sameFile (a:string, b:string):boolean {
 }
 
 /**
+ * Render the answers to `response.md` in the folder, replacing any there,
+ * and add its link to a `README.md` that lacks it. Shared by `respond`
+ * and `review save --response`. Returns the file.
+ */
+export function writeDocumentResponse (
+    { path: docPath, folder, target }:DocumentInput,
+    who:{ model:string, harness:string, effort:string|null },
+    responses:DocumentResponse[]
+):string {
+    const text = renderResponse(
+        path.relative(folder, docPath),
+        target === undefined ? undefined : path.relative(folder, target),
+        {
+            ...who,
+            commit: headCommit(path.dirname(target ?? docPath)),
+            createdAt: now()
+        },
+        responses)
+    fs.mkdirSync(folder, { recursive: true })
+    const written = path.join(folder, 'response.md')
+    fs.writeFileSync(written, text)
+    const readme = path.join(folder, 'README.md')
+    if (targetOf(readme) !== undefined) {
+        const before = fs.readFileSync(readme, 'utf8')
+        const after = addResponseLink(before)
+        if (after !== before) fs.writeFileSync(readme, after)
+    }
+    return written
+}
+
+/**
  * Answer a Review Document and write `response.md` into its folder,
  * replacing any there. Prints the path, relative to the cwd.
  */
@@ -379,26 +411,14 @@ export async function runDocumentResponse (
         }
         throw new CommandError(result.error)
     }
-    const text = renderResponse(
-        path.relative(folder, docPath),
-        target === undefined ? undefined : path.relative(folder, target),
+    const written = writeDocumentResponse(
+        { name, path: docPath, folder, target },
         {
             model: resolved.model,
             harness: adapter.name,
-            effort: resolved.effort,
-            commit: headCommit(path.dirname(target ?? docPath)),
-            createdAt: now()
+            effort: resolved.effort
         },
         result.value.responses)
-    fs.mkdirSync(folder, { recursive: true })
-    const written = path.join(folder, 'response.md')
-    fs.writeFileSync(written, text)
-    const readme = path.join(folder, 'README.md')
-    if (targetOf(readme) !== undefined) {
-        const before = fs.readFileSync(readme, 'utf8')
-        const after = addResponseLink(before)
-        if (after !== before) fs.writeFileSync(readme, after)
-    }
     process.stdout.write(`${path.relative(cwd, written)}\n`)
     return written
 }

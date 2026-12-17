@@ -107,13 +107,13 @@ Single-context layout. See `docs/agents/domain.md`.
   succeeded before trusting a `node --test` run on its own.
 * `review save` lives in `src/save.ts`; `src/cli/review.ts` dispatches on
   `process.argv[2] === 'save'` before normal parsing. `--target` saves a
-  panel and `--review` a response. It resolves paths from the cwd (not
-  the temp file's directory), spawns no harness, and does not retry.
-  Test it with `runBin(REVIEW_BIN, ['save', ...])` in
-  `test/save.test.ts`.
-* `respond` and `review save --review` share the code hash comparison and
-  both Response File layouts in `src/response.ts`. The in-session
-  counterpart of `respond` is `skills/respond/SKILL.md`.
+  panel and `--response` an answer to a Review Document. It resolves paths
+  from the cwd (not the temp file's directory), spawns no harness, and
+  does not retry. `--response` calls `readDocument` and
+  `writeDocumentResponse` in `src/respond-run.ts`, the same two steps as
+  `respond`, so keep them the only writers of `response.md`. Test it with
+  `runBin(REVIEW_BIN, ['save', ...])` in `test/save.test.ts`.
+* The in-session counterpart of `respond` is `skills/respond/SKILL.md`.
 * `review` and `review save` both build the Review Folder through
   `src/review-directory.ts` (Target reading and hashing, Review Folder,
   Persona files, `README.md`, `review.json`). Change fields, naming or hashing there.

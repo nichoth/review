@@ -60,27 +60,27 @@ scratch-review-layout 03 and 06, `test/save.test.ts`,
 `skills/adversary/SKILL.md`, `skills/pragmatist/SKILL.md`, `AGENTS.md`
 lines about `review save`.
 
-**Status:** ready-for-agent
+**Status:** done
 
 All through `runBin(REVIEW_BIN, ['save', ...])` (Seam 1):
 
-- [ ] One valid answer writes `<persona>.md` in the default Review
+- [x] One valid answer writes `<persona>.md` in the default Review
       Folder, and its front matter names that Persona and the Target
-- [ ] A second save of the same Persona writes a new file, and the
+- [x] A second save of the same Persona writes a new file, and the
       first is unchanged byte for byte
-- [ ] A save into a folder holding a full review (and a
+- [x] A save into a folder holding a full review (and a
       `response.md`) leaves `README.md`, the other Persona files and
       `response.md` unchanged
-- [ ] `--file` writes there, and an existing file at `--file` exits 1
+- [x] `--file` writes there, and an existing file at `--file` exits 1
       and is unchanged
-- [ ] `--dry-run` prints the path that a real save then writes, and
+- [x] `--dry-run` prints the path that a real save then writes, and
       writes nothing
-- [ ] An invalid answer exits 1 and writes nothing. Break a field the
+- [x] An invalid answer exits 1 and writes nothing. Break a field the
       other save tests do not break.
-- [ ] A default folder owned by a different Target exits 1, and
+- [x] A default folder owned by a different Target exits 1, and
       stderr names `--file`
-- [ ] A `.running` naming a live pid exits 1 and writes nothing
-- [ ] `--file` with `-o` is a usage error. First see `--file` accepted
+- [x] A `.running` naming a live pid exits 1 and writes nothing
+- [x] `--file` with `-o` is a usage error. First see `--file` accepted
       alone, so the test cannot pass on an unknown option.
-- [ ] The three-answer form's tests still pass
-- [ ] `npm run lint` and `npm test` pass
+- [x] The three-answer form's tests still pass
+- [x] `npm run lint` and `npm test` pass

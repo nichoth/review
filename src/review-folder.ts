@@ -41,6 +41,9 @@ export function responseOwner (folder:string):string|undefined {
 // The lock file of a run, holding its pid.
 const LOCK = '.running'
 
+// How long a lock with no readable pid counts as one being written.
+const YOUNG_LOCK_MS = 5000
+
 export class FolderError extends Error {}
 
 function isAlive (pid:number):boolean {
@@ -62,13 +65,23 @@ function takeLock (folder:string, what:string):void {
             if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
         }
         let pid = NaN
+        let young = false
         try {
             pid = Number(fs.readFileSync(lock, 'utf8').trim())
+            young = Date.now() - fs.statSync(lock).mtimeMs < YOUNG_LOCK_MS
         } catch {
             // Removed since the write failed. Try again.
             continue
         }
-        if (Number.isInteger(pid) && pid > 0 && isAlive(pid)) {
+        const valid = Number.isInteger(pid) && pid > 0
+        // The file is created before its pid is written, so an empty or
+        // partial one that is new belongs to a run that is starting.
+        if (!valid && young) {
+            throw new FolderError(
+                `a ${what} is already starting in ` +
+                path.relative(process.cwd(), folder))
+        }
+        if (valid && isAlive(pid)) {
             throw new FolderError(
                 `a ${what} is already running ` +
                 `(pid ${pid}) in ${path.relative(process.cwd(), folder)}`)
@@ -163,8 +176,20 @@ export function targetOf (file:string):string|undefined {
 }
 
 /**
+ * Remove an earlier review from a claimed folder, keeping the lock and
+ * the entries named in `keep`. Call it when a run is about to write.
+ */
+export function clearFolder (folder:string, keep:Set<string> = new Set()):void {
+    for (const entry of fs.readdirSync(folder)) {
+        if (entry === LOCK || keep.has(entry)) continue
+        fs.rmSync(path.join(folder, entry), { recursive: true })
+    }
+}
+
+/**
  * Take a Review Folder for a run on `target`: create it, hold its lock,
- * and empty it of an earlier review of the same Target. Throws a
+ * and check that it is free to write. It empties nothing; see
+ * `clearFolder`. Throws a
  * `FolderError` when another run holds it, or when it belongs to a
  * different Target. The lock is released by `releaseFolder`.
  */
@@ -198,9 +223,14 @@ export function claimFolder (folder:string, target:string):void {
                 `${name} holds a review of a different Target; ` +
                 'use -o <folder> to write somewhere else')
         }
-        for (const entry of fs.readdirSync(folder)) {
-            if (entry === LOCK) continue
-            fs.rmSync(path.join(folder, entry), { recursive: true })
+        // Emptying a folder of files the tool did not write would lose
+        // them. Failed logs and the lock are the tool's own.
+        const mine = (entry:string) =>
+            entry === LOCK || entry.endsWith('.failed.log')
+        if (!found.length && !fs.readdirSync(folder).every(mine)) {
+            throw new FolderError(
+                `${name} is not empty and holds no review; ` +
+                'use -o <folder> to write somewhere else')
         }
     } catch (err) {
         releaseFolder(folder)

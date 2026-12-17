@@ -49,6 +49,12 @@ Single-context layout. See `docs/agents/domain.md`.
   SIGTERM, registered after `createProgress` so that the display's handler
   runs first on a terminal. Tests that list a running folder must ignore
   `.running`.
+* `claimFolder` only locks and checks ownership; it empties nothing. A
+  folder with no tool front matter is refused unless it holds only the
+  lock and `*.failed.log` files. `clearFolder` removes the earlier review:
+  `review` calls it when its first Persona succeeds (so a run that fails
+  outright keeps the old review), `review save` right after the claim.
+  A lock with no readable pid that is under 5s old counts as held.
 * A run that only adds to a folder (`respond`, `review save --response`)
   holds the lock with `lockFolder` (via `holdFolder` in
   `src/respond-run.ts`), which empties nothing, and releases it with

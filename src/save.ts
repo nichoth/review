@@ -11,7 +11,12 @@ import {
     type Persona,
     type PersonaAnswer
 } from './schema.ts'
-import { claimFolder, FolderError, releaseFolder } from './review-folder.ts'
+import {
+    claimFolder,
+    clearFolder,
+    FolderError,
+    releaseFolder
+} from './review-folder.ts'
 import {
     readTarget,
     runMeta,
@@ -133,6 +138,7 @@ function savePanel (
     const reviewDir = target.folder
     try {
         claimFolder(reviewDir, target.path)
+        clearFolder(reviewDir)
     } catch (err) {
         if (err instanceof FolderError) throw new SaveError(err.message)
         throw new SaveError(

@@ -153,13 +153,59 @@ test('a second review replaces the folder, and its response.md', () => {
     assert.deepEqual(names(folder('auth.md')), COMPLETE)
 })
 
-test('a folder holding no front matter is replaced', () => {
-    const { write, run, folder, names } = setup()
+test('a folder of other files with no front matter is refused', () => {
+    const { harness, write, run, folder, names } = setup()
     write('docs/auth.md')
     fs.mkdirSync(folder('auth.md'), { recursive: true })
     fs.writeFileSync(folder('auth.md', 'notes.txt'), 'mine')
+    fs.mkdirSync(folder('auth.md', 'sub'))
+    const res = run(['docs/auth.md'])
+    assert.equal(res.status, 1)
+    assert.ok(res.stderr.includes('-o'), res.stderr)
+    assert.equal(harness.calls().length, 0)
+    assert.deepEqual(names(folder('auth.md')), ['notes.txt', 'sub'])
+    assert.equal(
+        fs.readFileSync(folder('auth.md', 'notes.txt'), 'utf8'), 'mine')
+})
+
+test('an empty folder is written into', () => {
+    const { write, run, folder, names } = setup()
+    write('docs/auth.md')
+    fs.mkdirSync(folder('auth.md'), { recursive: true })
     assert.equal(run(['docs/auth.md']).status, 0)
     assert.deepEqual(names(folder('auth.md')), COMPLETE)
+})
+
+test('a failed run keeps the earlier review', () => {
+    const { dir, write, run, folder, names } = setup()
+    write('docs/auth.md')
+    assert.equal(run(['docs/auth.md']).status, 0)
+    const before = names(folder('auth.md'))
+    const text = fs.readFileSync(folder('auth.md', 'auditor.md'), 'utf8')
+    const broken = installFakeHarness(tempDir(), 'claude', {
+        personas: panelOf({}, envelope), exitCode: 1
+    })
+    const res = runBin(REVIEW_BIN, ['docs/auth.md', ...ARGS], {
+        cwd: dir, pathDirs: [broken.dir]
+    })
+    assert.equal(res.status, 1)
+    assert.deepEqual(names(folder('auth.md')), before)
+    assert.equal(
+        fs.readFileSync(folder('auth.md', 'auditor.md'), 'utf8'), text)
+})
+
+test('a fresh empty lock is held, not stale', () => {
+    const { harness, write, run, folder, names } = setup()
+    write('docs/auth.md')
+    assert.equal(run(['docs/auth.md']).status, 0)
+    const before = names(folder('auth.md'))
+    // What a run that has made its lock but not yet written its pid shows.
+    fs.writeFileSync(folder('auth.md', '.running'), '')
+    const calls = harness.calls().length
+    const res = run(['docs/auth.md'])
+    assert.equal(res.status, 1)
+    assert.equal(harness.calls().length, calls)
+    assert.deepEqual(names(folder('auth.md')), [...before, '.running'].sort())
 })
 
 test('a different Target with the same name needs -o', () => {

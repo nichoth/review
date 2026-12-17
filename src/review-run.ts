@@ -10,7 +10,12 @@ import {
     type HarnessAdapter
 } from './harness/index.ts'
 import { personaAnswerSchema, type Persona } from './schema.ts'
-import { claimFolder, FolderError, releaseFolder } from './review-folder.ts'
+import {
+    claimFolder,
+    clearFolder,
+    FolderError,
+    releaseFolder
+} from './review-folder.ts'
 import {
     isSpecTarget,
     readTarget,
@@ -140,12 +145,26 @@ async function writeReview (
     const meta = runMeta(target, { ...resolved, harness: adapter.name })
     // Written as each Persona ends, so a later failure or an interrupt
     // does not lose it.
+    // The earlier review goes only once this run has something to put in
+    // its place, so a run that fails outright leaves it alone.
+    const written = new Set<string>()
+    let cleared = false
+    const clear = () => {
+        if (cleared) return
+        cleared = true
+        clearFolder(reviewDir, written)
+    }
     const keep = ({ persona, result }:PersonaRun) => {
         if (result.ok) {
+            clear()
             writePersonaFile(reviewDir, target, meta, result.value)
+            written.add(`${persona}.md`)
         } else if (result.validation) {
+            // An earlier run's log may still be there.
+            fs.rmSync(failedLog(persona), { force: true })
             fs.writeFileSync(
                 failedLog(persona), result.raw, { flag: 'wx' })
+            written.add(`${persona}.failed.log`)
         }
     }
     const runs = await runPanel(

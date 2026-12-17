@@ -34,12 +34,12 @@ Nothing reads or migrates old `review_<NN>` folders.
 `test/respond.test.ts`, `test/save.test.ts`,
 `test/review-directory.test.ts`, `AGENTS.md` lines this makes false.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A review folder holds no `.json` file after `review`, `review
+- [x] A review folder holds no `.json` file after `review`, `review
       save`, `respond` or `reviewrespond`
-- [ ] `respond` on an old `review_<NN>` directory with a `review.json`
+- [x] `respond` on an old `review_<NN>` directory with a `review.json`
       exits 1 before any harness starts
-- [ ] `npm run build`, `npm run lint` and `npm test` pass, and no source
+- [x] `npm run build`, `npm run lint` and `npm test` pass, and no source
       file refers to `review.json`, `review_` numbering or
       `response_<MM>`

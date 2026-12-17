@@ -30,14 +30,14 @@ See `.scratch/scratch-review-layout/spec.md`, "`review`" (Lock).
 `test/respond.test.ts`, `test/save.test.ts`, `AGENTS.md` lines this
 makes false.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] While a review is held mid-run, a second review of the same Target
+- [x] While a review is held mid-run, a second review of the same Target
       exits 1 without starting a harness, and the first run's files are
       untouched
-- [ ] While a review is held, `respond` on its folder exits 1
-- [ ] A `.running` naming a dead pid is replaced and the run succeeds
-- [ ] After a successful run, a failed run and a SIGINT, `.running` is
+- [x] While a review is held, `respond` on its folder exits 1
+- [x] A `.running` naming a dead pid is replaced and the run succeeds
+- [x] After a successful run, a failed run and a SIGINT, `.running` is
       gone (the signals test counts no leftover handler as well)
-- [ ] A run that fails before writing anything leaves no folder behind
-- [ ] `reviewrespond` succeeds end to end with the lock in place
+- [x] A run that fails before writing anything leaves no folder behind
+- [x] `reviewrespond` succeeds end to end with the lock in place

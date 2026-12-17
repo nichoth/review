@@ -27,17 +27,17 @@ response writing shared with `src/respond-run.ts`,
 `skills/respond/SKILL.md`, `test/save.test.ts` (response half),
 `AGENTS.md` lines this makes false.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `review save <answer> --response feedback.md -m <model>` writes
+- [x] `review save <answer> --response feedback.md -m <model>` writes
       `.scratch/review/feedback.md/response.md` with the same front
       matter fields `respond` records for that input
-- [ ] `--response` on a Review Folder, and on a file inside one, writes
+- [x] `--response` on a Review Folder, and on a file inside one, writes
       into that folder and adds the `README.md` link
-- [ ] `-o` names the folder
-- [ ] An invalid answer exits 1, writes nothing and reports its problems
-- [ ] A folder owned by a different input exits 1 and stderr names `-o`
-- [ ] `--review` is rejected (seen accepted before the change, so the
+- [x] `-o` names the folder
+- [x] An invalid answer exits 1, writes nothing and reports its problems
+- [x] A folder owned by a different input exits 1 and stderr names `-o`
+- [x] `--review` is rejected (seen accepted before the change, so the
       test fails for the right reason)
-- [ ] Neither `--target` nor `--response`, and both together, are usage
+- [x] Neither `--target` nor `--response`, and both together, are usage
       errors whose stderr names the flags

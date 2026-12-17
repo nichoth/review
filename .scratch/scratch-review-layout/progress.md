@@ -22,7 +22,10 @@ Started: 2026-12-16T23:19:37.351Z
   branch: review--scratch-review-layout-05-review-save-response
   exit: 0
   completed: 2026-12-17T00:15:56.554Z
-- [ ] 06-running-lock.md
+- [x] 06-running-lock.md
+  branch: review--scratch-review-layout-06-running-lock
+  exit: 0
+  completed: 2026-12-17T00:27:35.782Z
 - [x] 07-review-hash.md
   branch: review--scratch-review-layout-07-review-hash
   exit: 0

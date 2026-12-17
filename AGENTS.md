@@ -51,6 +51,12 @@ Single-context layout. See `docs/agents/domain.md`.
   SIGTERM, registered after `createProgress` so that the display's handler
   runs first on a terminal. Tests that list a running folder must ignore
   `.running`.
+* A run that only adds to a folder (`respond`, `review save --response`)
+  holds the lock with `lockFolder` (via `holdFolder` in
+  `src/respond-run.ts`), which empties nothing, and releases it with
+  `releaseFolder`. `runDocumentResponse` also releases on exit and on
+  SIGINT/SIGTERM. `reviewrespond` works because `runReview` releases
+  before the response takes the lock again.
 * A Persona file or failed log is written by `runPanel`'s `onRun`, as that
   run ends, so a partial panel keeps them. Settle anything they record
   before the panel starts.

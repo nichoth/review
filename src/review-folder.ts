@@ -70,7 +70,7 @@ function takeLock (folder:string, what:string):void {
         }
         if (Number.isInteger(pid) && pid > 0 && isAlive(pid)) {
             throw new FolderError(
-                `a ${what} of that Target is already running ` +
+                `a ${what} is already running ` +
                 `(pid ${pid}) in ${path.relative(process.cwd(), folder)}`)
         }
         // Left by a crashed run.
@@ -78,6 +78,27 @@ function takeLock (folder:string, what:string):void {
     }
     throw new FolderError(
         `cannot lock ${path.relative(process.cwd(), folder)}`)
+}
+
+/**
+ * Hold the lock of a folder without emptying it, creating the folder if
+ * needed. For a run that adds to a Review Folder, such as a response.
+ * Throws a `FolderError` when another run holds it. Release it with
+ * `releaseFolder`.
+ */
+export function lockFolder (folder:string):void {
+    fs.mkdirSync(folder, { recursive: true })
+    try {
+        takeLock(folder, 'run on that folder')
+    } catch (err) {
+        // A folder made only for the lock does not stay.
+        try {
+            fs.rmdirSync(folder)
+        } catch {
+            // Not empty.
+        }
+        throw err
+    }
 }
 
 /**
@@ -162,7 +183,7 @@ export function claimFolder (folder:string, target:string):void {
             'use -o <folder> to name a folder of its own')
     }
     fs.mkdirSync(folder, { recursive: true })
-    takeLock(folder, 'review')
+    takeLock(folder, 'review of that Target')
     try {
         const found = owners(folder)
         const real = (p:string) => {

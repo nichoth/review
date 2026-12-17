@@ -97,3 +97,31 @@ Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.61. Checked items: none.
 review save --response implemented via readDocument + writeDocumentResponse (src/respond-run.ts). Old --review path and its tests removed. --spec with --response still rejected (meaningless); -o allowed. README save section still mentions --review (not in ticket Touches). Skill run against built bin: ok.
 
 ---
+<!-- redeye:entry ticket=scratch-review-layout:6 attempt=1 outcome=done -->
+## 2026-12-16 16:23 -- scratch-review-layout/06 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.45. Checked items: none.
+
+### Agent notes
+Ticket 06: review/save already had claimFolder lock. Added lockFolder/holdFolder for respond and save --response, tests in respond-document.test.ts. Full suite passed except my own test bug, fixed.
+
+---
+<!-- redeye:entry ticket=scratch-review-layout:8 attempt=1 outcome=done -->
+## 2026-12-16 16:27 -- scratch-review-layout/08 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $1.54. Checked items: none.
+
+### Agent notes
+# Ticket 08 notes
+
+Removed review.json and the old respond directory path, Review/Response
+Numbers, compareCode/codeResponse/specResponse (src/response.ts), the old
+Review/Response File types, schemas and validators, `merge`, and the old
+respond prompts. `writeReviewFile` became `writeReadme` (no validation, no
+JSON). Tests: deleted old-layout-only ones; ported the rest to front matter
+(Persona file `auditor.md`) or to a plain `feedback.md` Review Document.
+Added tests: old review_NN dir exits 1 before harness; no .json in folders.
+Not done: README.md still describes the old layout (not in Touches; the
+docs ticket owns it), docs/GLOSSARY.md likewise.
+
+---

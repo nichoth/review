@@ -1,6 +1,6 @@
 # Progress: persona-skills
 
-Started: 2026-12-16T23:19:37.350Z
+Started: 2026-12-17T20:31:03.075Z
 
 - [x] 01-adr-for-persona-skills.md
   branch: review--persona-skills-01-adr-for-persona-skills

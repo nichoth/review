@@ -185,7 +185,7 @@ function readAnswer (file:string):PersonaAnswer {
 }
 
 // The names a Persona file may take in a folder, in order.
-function* personaNames (persona:Persona):Generator<string> {
+function * personaNames (persona:Persona):Generator<string> {
     yield `${persona}.md`
     for (let n = 2; ; n++) yield `${persona}-${n}.md`
 }

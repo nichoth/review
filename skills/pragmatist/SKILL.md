@@ -40,3 +40,35 @@ Show the same content in the conversation as markdown: the verdict and the
 summary, then each finding, most severe first, with its severity, file and
 line, title, detail, fix and evidence. If there are no findings, say what
 was checked.
+
+## Offer to save
+
+Run this from the repo root, with the temp file, the Target's path and the
+model you ran on:
+
+```sh
+npx review save <tmp>/pragmatist.json --target <path> -m <model> --dry-run
+```
+
+For Code checked against a Spec, add `--spec <spec path>`. Add
+`--effort <level>` if you know the effort you ran at. The command checks
+the answer and prints the path it would write, by default
+`.scratch/review/<name>/pragmatist.md`, or `pragmatist-2.md` and so on if that name is
+taken. It writes nothing. If it reports validation errors, fix the shape of
+the JSON, not what it concludes, and run it again.
+
+Then ask the user one question: save to `<path>`? They answer yes, no, or
+another path, relative to the repo root.
+
+1. No: delete the temp folder and stop.
+2. Yes: run the same command without `--dry-run`.
+3. A path: run the same command without `--dry-run`, with
+   `--file <their path>`.
+
+Report the path the command prints, then delete the temp folder. Saving
+never replaces a file, and leaves the rest of the Review Folder as it is.
+If `--file` names a file that is already there, ask for another path.
+
+If the command says the folder holds a review of a different Target, ask
+the user for a path and use `--file`. If it says a review of that Target is
+already running, wait for it to end, or save with `--file`.

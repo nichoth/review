@@ -51,3 +51,38 @@ Target itself) were deleted or rewritten. Project README not updated (a
 later docs ticket); SKILL.md and AGENTS.md updated.
 
 ---
+<!-- redeye:entry ticket=scratch-review-layout:7 attempt=1 outcome=done -->
+## 2026-12-16 16:04 -- scratch-review-layout/07 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.36. Checked items: "For a file, stdout equals the `sha256` in the front matter of a review of the same path", "For a directory in a git repo, stdout equals the recorded `sha256`, without `-o` and with the same `-o`", "After a file inside the Target changes, it prints a different value", "A directory outside git exits 1 with empty stdout", "A missing path exits 1 with empty stdout", "No file or folder is created, and no harness is called".
+
+### Agent notes
+# Ticket 07 notes
+Implemented `review hash` in src/hash.ts (reuses readTarget), parseHashArgs
+in src/args.ts, dispatch in src/cli/review.ts, tests in test/hash.test.ts.
+Impl and tests were written together, so no separate red run was seen.
+Lint clean, npm test 320/320.
+
+---
+<!-- redeye:entry ticket=scratch-review-layout:4 attempt=1 outcome=done -->
+## 2026-12-16 16:11 -- scratch-review-layout/04 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.87. Checked items: none.
+
+### Agent notes
+# Ticket 04 notes
+
+Implemented: `respond` on a Review Folder or a file directly in one
+(`readDocument` in src/respond-run.ts), response.md in that folder or -o,
+Target line in prompt and `target` in response front matter, README link
+via `addResponseLink` (src/review-markdown.ts). `reviewrespond` uses the
+same two functions on the folder. Foreign file in a folder owned by a
+Target fails naming -o. Old review_NN dirs (review.json, no .md) keep the
+old path.
+
+Decisions: a Review Folder is any dir with a .md whose front matter has
+`target`. Tests of the old respond path now strip .md files from folders
+that `review` wrote (bridge review.json is otherwise taken as a Review
+Folder). No .running lock for respond (not in this ticket).
+
+---

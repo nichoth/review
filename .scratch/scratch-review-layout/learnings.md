@@ -86,3 +86,14 @@ that `review` wrote (bridge review.json is otherwise taken as a Review
 Folder). No .running lock for respond (not in this ticket).
 
 ---
+<!-- redeye:entry ticket=scratch-review-layout:5 attempt=1 outcome=done -->
+## 2026-12-16 16:15 -- scratch-review-layout/05 attempt 1 -- done
+
+Effort: medium. Agent exit: 0. Subagents: 0. Cost: $0.61. Checked items: none.
+
+### Agent notes
+# Ticket 05 notes
+
+review save --response implemented via readDocument + writeDocumentResponse (src/respond-run.ts). Old --review path and its tests removed. --spec with --response still rejected (meaningless); -o allowed. README save section still mentions --review (not in ticket Touches). Skill run against built bin: ok.
+
+---

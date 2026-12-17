@@ -2,23 +2,15 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { parseSaveArgs, UsageError } from './args.ts'
 import { resolve, ResolveError } from './resolve.ts'
+import { CommandError } from './command.ts'
 import {
     PERSONAS,
+    validateDocumentResponse,
     validatePersonaAnswer,
-    validateResponseContent,
-    validateReviewFile,
-    type CodeReviewFile,
+    type DocumentResponseContent,
     type Persona,
-    type PersonaAnswer,
-    type Response,
-    type ResponseContent,
-    type ResponseFile,
-    type ResponseMetadata,
-    type ReviewFile,
-    type SpecReviewFile
+    type PersonaAnswer
 } from './schema.ts'
-import { headCommit, now, sha256 } from './metadata.ts'
-import { nextResponseNumber, writeResponse } from './files.ts'
 import { claimFolder, FolderError, releaseFolder } from './review-folder.ts'
 import {
     readTarget,
@@ -27,11 +19,7 @@ import {
     writePersonaFile,
     writeReviewFile
 } from './review-directory.ts'
-import {
-    codeResponse,
-    compareCode,
-    specResponse
-} from './response.ts'
+import { readDocument, writeDocumentResponse } from './respond-run.ts'
 
 class SaveError extends Error {}
 
@@ -41,11 +29,11 @@ type Who = { model:string, harness:string, effort:string|null }
  * `review save <auditor> <adversary> <pragmatist> [harness]
  *     --target <path> [--spec <path>] -m <model> [--effort <level>]
  *     [--out <dir>]` for a panel, or
- * `review save <response> [harness] --review <review dir> -m <model>
- *     [--effort <level>]` for a response.
+ * `review save <answer> [harness] --response <file> -m <model>
+ *     [--effort <level>] [--out <folder>]` for a response.
  * Validates an agent's output and writes it as `review` or `respond`
  * would. No harness is started and nothing is retried. Returns the path
- * of the review directory or the Response File.
+ * of the Review Folder or `response.md`.
  */
 export function save (argv:string[]):string {
     let args
@@ -64,9 +52,9 @@ export function save (argv:string[]):string {
         }
         throw err
     }
-    return args.review === undefined ?
+    return args.response === undefined ?
         savePanel(args, who) :
-        saveResponse(args.files[0]!, args.review, who)
+        saveResponse(args.files[0]!, args.response, args.out, who)
 }
 
 export { SaveError }
@@ -169,87 +157,24 @@ function savePanel (
     return reviewDir
 }
 
-function saveResponse (file:string, dir:string, who:Who):string {
+function saveResponse (
+    file:string,
+    name:string,
+    out:string|undefined,
+    who:Who
+):string {
     const input = readJson(file)
-    const reviewDir = path.resolve(dir)
-    const reviewPath = path.join(reviewDir, 'review.json')
-    const text = readFile(reviewPath, 'review').toString('utf8')
-    let review:ReviewFile
-    try {
-        review = JSON.parse(text)
-    } catch {
-        throw new SaveError(`not a valid review file: ${reviewPath}`)
-    }
-    const reviewProblems = validateReviewFile(review)
-    if (reviewProblems.length) {
-        throw new SaveError(
-            `not a valid review file:\n${reviewProblems.join('\n')}`)
-    }
-    const problems = validateResponseContent(
-        input,
-        review.findings.map(f => f.id)
-    )
+    const problems = validateDocumentResponse(input)
     if (problems.length) {
         throw new SaveError(`invalid response:\n${problems.join('\n')}`)
     }
-    const { responses } = input as { responses:Response[] }
-    const content = { responses }
-    const response = review.code === undefined ?
-        answerSpec(reviewDir, review, who, content) :
-        answerCode(reviewDir, review, who, content)
-    return writeResponse(
-        reviewDir,
-        JSON.stringify(response, null, 4) + '\n',
-        nextResponseNumber(reviewDir))
-}
-
-type SavedMeta = Omit<ResponseMetadata, 'commit'|'createdAt'>
-
-function specChanged (
-    reviewDir:string,
-    spec:string,
-    hash:string|undefined
-):boolean {
-    const bytes = readFile(path.resolve(reviewDir, spec), 'spec')
-    return sha256(bytes) !== hash
-}
-
-function answerSpec (
-    reviewDir:string,
-    review:SpecReviewFile,
-    who:SavedMeta,
-    content:ResponseContent
-):ResponseFile {
-    return specResponse(review, {
-        ...who,
-        commit: headCommit(
-            path.dirname(path.resolve(reviewDir, review.spec))),
-        createdAt: now()
-    }, specChanged(reviewDir, review.spec, review.specSha256), content)
-}
-
-function answerCode (
-    reviewDir:string,
-    review:CodeReviewFile,
-    who:SavedMeta,
-    content:ResponseContent
-):ResponseFile {
-    const codePath = path.resolve(reviewDir, review.code)
-    let compared
+    let document
     try {
-        compared = compareCode(codePath, reviewDir, review.codeSha256)
-    } catch {
-        throw new SaveError(`cannot read code: ${review.code}`)
+        document = readDocument(name, out)
+    } catch (err) {
+        if (err instanceof CommandError) throw new SaveError(err.message)
+        throw err
     }
-    const { isDir, codeChanged } = compared
-    return codeResponse(review, {
-        ...who,
-        commit: headCommit(isDir ? codePath : path.dirname(codePath)),
-        createdAt: now()
-    }, {
-        codeChanged,
-        specChanged: review.spec === undefined ?
-            undefined :
-            specChanged(reviewDir, review.spec, review.specSha256)
-    }, content)
+    const { responses } = input as DocumentResponseContent
+    return writeDocumentResponse(document, who, responses)
 }

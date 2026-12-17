@@ -41,7 +41,7 @@ export function parseCommandArgs (argv:string[]) {
 
 /**
  * Parse the arguments of `review save`: three Persona answer files with
- * `--target`, or one response file with `--review`.
+ * `--target`, or one response file with `--response`.
  */
 export function parseSaveArgs (argv:string[]) {
     const parsed = parse(argv, {
@@ -49,21 +49,19 @@ export function parseSaveArgs (argv:string[]) {
         target: { type: 'string' },
         spec: { type: 'string' },
         out: { type: 'string', short: 'o' },
-        review: { type: 'string' }
+        response: { type: 'string' }
     })
-    const { model, effort, target, spec, out, review } = parsed.values
+    const { model, effort, target, spec, out, response } = parsed.values
     // Which of the two is being saved.
-    if ((target === undefined) === (review === undefined)) {
-        throw new UsageError('one of --target or --review is required')
+    if ((target === undefined) === (response === undefined)) {
+        throw new UsageError('one of --target or --response is required')
     }
     if (target === '') throw new UsageError('--target needs a path')
-    if (review === '') throw new UsageError('--review needs a directory')
-    // A response takes all of this from its review.
-    if (review !== undefined && out !== undefined) {
-        throw new UsageError('--out cannot be used with --review')
-    }
-    if (review !== undefined && spec !== undefined) {
-        throw new UsageError('--spec cannot be used with --review')
+    if (response === '') throw new UsageError('--response needs a file')
+    if (out === '') throw new UsageError('--out needs a folder')
+    // A Review Document is not a Target, so it has no Spec.
+    if (response !== undefined && spec !== undefined) {
+        throw new UsageError('--spec cannot be used with --response')
     }
     const count = target === undefined ? 1 : 3
     const files = parsed.positionals.slice(0, count)
@@ -71,7 +69,7 @@ export function parseSaveArgs (argv:string[]) {
     if (files.length < count) throw new UsageError('missing <file> argument')
     if (rest.length) throw new UsageError('too many arguments')
     if (!model) throw new UsageError('missing -m <model>')
-    return { files, harness, model, effort, target, spec, out, review }
+    return { files, harness, model, effort, target, spec, out, response }
 }
 
 /**

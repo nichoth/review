@@ -2,10 +2,11 @@ import { test } from 'node:test'
 import * as assert from 'node:assert/strict'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { installFakeHarness } from './helpers/fake-harness.ts'
 import { frontMatter } from './helpers/front-matter.ts'
-import { REVIEW_BIN, runBin, tempDir } from './helpers/run.ts'
+import { childEnv, REVIEW_BIN, runBin, tempDir } from './helpers/run.ts'
 
 const RESPOND_BIN = path.join(path.dirname(REVIEW_BIN), 'respond.js')
 const ARGS = ['-m', 'claude-opus-5-5']
@@ -33,10 +34,10 @@ const NO_POINT = wrap([answer({ point: undefined })])
 const BAD_VERDICT = wrap([answer({ verdict: 'maybe' })])
 const BAD_ID = wrap([answer({ id: 7 })])
 
-function setup (outputs:string[] = [VALID]) {
+function setup (outputs:string[] = [VALID], waitFor?:number) {
     const dir = tempDir()
     fs.writeFileSync(path.join(dir, 'feedback.md'), 'Some feedback.\n')
-    const harness = installFakeHarness(dir, 'claude', { outputs })
+    const harness = installFakeHarness(dir, 'claude', { outputs, waitFor })
     const run = (args:string[]) => runBin(RESPOND_BIN, args, {
         cwd: dir, pathDirs: [harness.dir]
     })
@@ -155,4 +156,67 @@ test('a missing input exits 1 before any harness starts', () => {
     assert.equal(res.status, 1)
     assert.equal(harness.calls().length, 0)
     assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
+})
+
+test('the lock is gone after a failed run', () => {
+    const { run, folder } = setup([NO_POINT, BAD_VERDICT, BAD_ID])
+    const failed = run(['feedback.md', ...ARGS])
+    assert.equal(failed.status, 1)
+    assert.ok(fs.existsSync(path.join(folder, 'response.failed.log')))
+    assert.ok(!fs.existsSync(path.join(folder, '.running')))
+})
+
+test('the lock is gone after a successful run', () => {
+    const { run, folder } = setup()
+    assert.equal(run(['feedback.md', ...ARGS]).status, 0)
+    assert.ok(!fs.existsSync(path.join(folder, '.running')))
+})
+
+test('a run that fails before writing leaves no folder', () => {
+    const { run, dir, folder } = setup([NO_POINT, NO_POINT, NO_POINT])
+    // Not a valid answer, and an exit with no raw log is not needed:
+    // the folder must not outlive a run that wrote nothing else.
+    fs.rmSync(path.join(dir, 'feedback.md'))
+    assert.equal(run(['feedback.md', ...ARGS]).status, 1)
+    assert.ok(!fs.existsSync(folder))
+})
+
+test('a second respond while one runs fails, the first is kept', async (t) => {
+    const { dir, harness, run, folder } = setup([VALID], 2)
+    const child = spawn(
+        process.execPath, [RESPOND_BIN, 'feedback.md', ...ARGS], {
+            cwd: dir,
+            env: childEnv({ pathDirs: [harness.dir] }),
+            stdio: 'ignore',
+            detached: true
+        })
+    t.after(() => {
+        try {
+            process.kill(-child.pid!, 'SIGKILL')
+        } catch {
+            // Already ended.
+        }
+    })
+    const deadline = Date.now() + 30000
+    while (harness.calls().length < 1) {
+        assert.ok(Date.now() < deadline, 'waited too long')
+        await sleep(20)
+    }
+    const lock = path.join(folder, '.running')
+    assert.equal(fs.readFileSync(lock, 'utf8').trim(), String(child.pid))
+    const res = run(['feedback.md', ...ARGS])
+    assert.equal(res.status, 1)
+    assert.equal(harness.calls().length, 1)
+    assert.equal(child.exitCode, null)
+    assert.equal(fs.readFileSync(lock, 'utf8').trim(), String(child.pid))
+})
+
+test('a lock left by a process that is gone is replaced', () => {
+    const { run, folder } = setup()
+    const gone = spawnSync(process.execPath, ['-e', ''])
+    fs.mkdirSync(folder, { recursive: true })
+    fs.writeFileSync(path.join(folder, '.running'), `${gone.pid}\n`)
+    const res = run(['feedback.md', ...ARGS])
+    assert.equal(res.status, 0, res.stderr)
+    assert.deepEqual(fs.readdirSync(folder), ['response.md'])
 })

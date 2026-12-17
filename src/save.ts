@@ -19,7 +19,11 @@ import {
     writePersonaFile,
     writeReviewFile
 } from './review-directory.ts'
-import { readDocument, writeDocumentResponse } from './respond-run.ts'
+import {
+    holdFolder,
+    readDocument,
+    writeDocumentResponse
+} from './respond-run.ts'
 
 class SaveError extends Error {}
 
@@ -176,5 +180,15 @@ function saveResponse (
         throw err
     }
     const { responses } = input as DocumentResponseContent
-    return writeDocumentResponse(document, who, responses)
+    try {
+        holdFolder(document.folder)
+    } catch (err) {
+        if (err instanceof CommandError) throw new SaveError(err.message)
+        throw err
+    }
+    try {
+        return writeDocumentResponse(document, who, responses)
+    } finally {
+        releaseFolder(document.folder)
+    }
 }

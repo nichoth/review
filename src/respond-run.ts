@@ -38,6 +38,9 @@ import {
 } from './response.ts'
 import { renderResponse } from './response-markdown.ts'
 import {
+    FolderError,
+    lockFolder,
+    releaseFolder,
     responseOwner,
     reviewFolder,
     reviewTargets,
@@ -375,6 +378,44 @@ export function writeDocumentResponse (
  * replacing any there. Prints the path, relative to the cwd.
  */
 export async function runDocumentResponse (
+    { name, path: docPath, folder, target }:DocumentInput,
+    { resolved, adapter }:Responder
+):Promise<string> {
+    holdFolder(folder)
+    // However the run ends, the lock goes and an empty folder is not left.
+    const release = () => releaseFolder(folder)
+    process.on('exit', release)
+    const signals = ['SIGINT', 'SIGTERM'] as const
+    const onSignal = (signal:NodeJS.Signals) => {
+        release()
+        process.kill(process.pid, signal)
+    }
+    for (const signal of signals) process.once(signal, onSignal)
+    try {
+        return await answerDocument(
+            { name, path: docPath, folder, target },
+            { resolved, adapter })
+    } finally {
+        for (const signal of signals) process.off(signal, onSignal)
+        process.off('exit', release)
+        release()
+    }
+}
+
+/**
+ * Take the lock of the folder a response goes in, as a `CommandError`.
+ */
+export function holdFolder (folder:string):void {
+    try {
+        lockFolder(folder)
+    } catch (err) {
+        if (err instanceof FolderError) throw new CommandError(err.message)
+        throw new CommandError('cannot create a review folder in: ' +
+            path.relative(process.cwd(), folder))
+    }
+}
+
+async function answerDocument (
     { name, path: docPath, folder, target }:DocumentInput,
     { resolved, adapter }:Responder
 ):Promise<string> {

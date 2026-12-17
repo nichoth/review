@@ -20,6 +20,9 @@ Started: 2026-12-16T23:19:37.351Z
   completed: 2026-12-17T00:11:52.244Z
 - [ ] 05-review-save-response.md
 - [ ] 06-running-lock.md
-- [ ] 07-review-hash.md
+- [x] 07-review-hash.md
+  branch: review--scratch-review-layout-07-review-hash
+  exit: 0
+  completed: 2026-12-17T00:11:52.949Z
 - [ ] 08-remove-old-layout.md
 - [ ] 09-docs-and-housekeeping.md

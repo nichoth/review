@@ -24,14 +24,14 @@ No version bump; that happens at release.
 **Touches:** `README.md`, `docs/GLOSSARY.md`, `AGENTS.md`, `.gitignore`,
 `package.json` (`scripts` only), `example/`.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Every command and path in the README runs as written against the
+- [x] Every command and path in the README runs as written against the
       built bins (fake or real harness)
-- [ ] The glossary has the three new terms and marks the five retired
+- [x] The glossary has the three new terms and marks the five retired
       ones
-- [ ] `grep` over `README.md`, `AGENTS.md`, `docs/GLOSSARY.md`,
+- [x] `grep` over `README.md`, `AGENTS.md`, `docs/GLOSSARY.md`,
       `skills/` and `package.json` finds no `review_<NN>`,
       `review.json` or `response_<MM>` outside a retired-term note
-- [ ] `npm run start` and `npm run respond` name paths in the new layout
-- [ ] `npm run lint` and `npm test` pass
+- [x] `npm run start` and `npm run respond` name paths in the new layout
+- [x] `npm run lint` and `npm test` pass

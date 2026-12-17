@@ -30,5 +30,8 @@ Started: 2026-12-16T23:19:37.351Z
   branch: review--scratch-review-layout-07-review-hash
   exit: 0
   completed: 2026-12-17T00:11:52.949Z
-- [ ] 08-remove-old-layout.md
+- [x] 08-remove-old-layout.md
+  branch: review--scratch-review-layout-08-remove-old-layout
+  exit: 0
+  completed: 2026-12-17T00:27:36.958Z
 - [ ] 09-docs-and-housekeeping.md

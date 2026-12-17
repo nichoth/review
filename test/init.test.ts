@@ -7,7 +7,8 @@ import { envelope, panelOf } from './helpers/answers.ts'
 import { runBinInPty } from './helpers/pty.ts'
 import { REVIEW_BIN, runBin, tempDir } from './helpers/run.ts'
 
-const SKILLS = ['review', 'respond']
+const PERSONAS = ['auditor', 'adversary', 'pragmatist']
+const SKILLS = ['review', 'respond', ...PERSONAS]
 const shipped = (name:string, file:string) => path.resolve(
     import.meta.dirname, '..', 'skills', name, file)
 
@@ -17,7 +18,7 @@ function setup () {
     return { dir, run }
 }
 
-test('init installs both skills and relative links', () => {
+test('init installs all five skills and relative links', () => {
     const { dir, run } = setup()
     const res = run(['init'])
     assert.equal(res.status, 0)
@@ -67,6 +68,7 @@ test('--force recreates a missing or wrong link', () => {
     fs.rmSync(path.join(skills, 'review'))
     fs.rmSync(path.join(skills, 'respond'))
     fs.symlinkSync('../../nowhere', path.join(skills, 'respond'))
+    fs.rmSync(path.join(skills, 'auditor'))
     assert.equal(run(['init', '--force']).status, 0)
     for (const name of SKILLS) {
         assert.equal(fs.readlinkSync(path.join(skills, name)),
@@ -235,4 +237,37 @@ test('init installs the code response prompt with the respond skill', () => {
         fs.readFileSync(path.join(
             dir, '.agents', 'skills', 'respond', 'code-prompt.md')),
         fs.readFileSync(shipped('respond', 'code-prompt.md')))
+})
+
+function listFiles (dir:string, base = dir):string[] {
+    return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
+        const full = path.join(dir, e.name)
+        return e.isDirectory() ? listFiles(full, base) :
+            [path.relative(base, full)]
+    }).sort()
+}
+
+test('an installed Persona Skill holds its source file names', () => {
+    const { dir, run } = setup()
+    assert.equal(run(['init']).status, 0)
+    for (const name of PERSONAS) {
+        const installed = path.join(dir, '.agents', 'skills', name)
+        assert.ok(fs.existsSync(path.join(installed, 'SKILL.md')))
+        assert.deepEqual(listFiles(installed), listFiles(shipped(name, '')))
+    }
+})
+
+test('an installed Persona Skill is skipped, and --force replaces it', () => {
+    const { dir, run } = setup()
+    run(['init'])
+    for (const name of PERSONAS) {
+        const file = path.join(
+            dir, '.agents', 'skills', name, 'SKILL.md')
+        fs.writeFileSync(file, 'edited')
+        run(['init'])
+        assert.equal(fs.readFileSync(file, 'utf8'), 'edited')
+        assert.equal(run(['init', '--force']).status, 0)
+        assert.deepEqual(fs.readFileSync(file),
+            fs.readFileSync(shipped(name, 'SKILL.md')))
+    }
 })

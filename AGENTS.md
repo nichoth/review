@@ -119,7 +119,8 @@ Single-context layout. See `docs/agents/domain.md`.
   files and nested folders) into `.agents/skills/`, then links
   `.claude/skills/<name>`. Dispatched in `src/cli/review.ts` like `save`.
   Test it in `test/init.test.ts` with `runBin(REVIEW_BIN, ['init'])` in a
-  temp dir. Add new skills to `SKILL_NAMES` in `src/init.ts`.
+  temp dir. Add new skills to `SKILL_NAMES` in `src/init.ts` (five:
+  `review`, `respond` and the three Persona Skills).
 * Review Config lookup and basic parsing live in `src/config.ts`.
   The same module merges role settings for both CLIs. Exercise config
   through the built CLI and fake harness in `test/review.test.ts` or

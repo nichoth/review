@@ -3,7 +3,9 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const SKILLS_DIR = fileURLToPath(new URL('../skills/', import.meta.url))
-const SKILL_NAMES = ['review', 'respond']
+const SKILL_NAMES = [
+    'review', 'respond', 'auditor', 'adversary', 'pragmatist'
+]
 
 export interface InitResult {
     skipped:string[];

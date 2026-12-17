@@ -5,6 +5,7 @@ import { parseReviewArgs, UsageError } from '../args.ts'
 import { CommandError } from '../command.ts'
 import { preflightReview, runReview } from '../review-run.ts'
 import { save, SaveError } from '../save.ts'
+import { hash } from '../hash.ts'
 import { init } from '../init.ts'
 import { writeConfig, writeDefaultConfig } from '../init-config.ts'
 import { promptConfig } from '../init-prompts.ts'
@@ -21,6 +22,17 @@ function runSave (argv:string[]):void {
         process.stdout.write(`${path.relative(process.cwd(), written)}\n`)
     } catch (err) {
         if (err instanceof SaveError) return fail(err.message)
+        throw err
+    }
+}
+
+function runHash (argv:string[]):void {
+    try {
+        process.stdout.write(`${hash(argv)}\n`)
+    } catch (err) {
+        if (err instanceof UsageError || err instanceof CommandError) {
+            return fail(err.message)
+        }
         throw err
     }
 }
@@ -57,9 +69,11 @@ async function runInit (argv:string[]):Promise<void> {
 }
 
 async function main ():Promise<void> {
-    // `init` and `save` are reserved in the first position (ADR-010).
+    // `init`, `save` and `hash` are reserved in the first position
+    // (ADR-010).
     if (process.argv[2] === 'init') return runInit(process.argv.slice(3))
     if (process.argv[2] === 'save') return runSave(process.argv.slice(3))
+    if (process.argv[2] === 'hash') return runHash(process.argv.slice(3))
     try {
         const args = parseReviewArgs(process.argv.slice(2))
         const config = loadConfig(process.cwd())?.config

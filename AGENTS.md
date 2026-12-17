@@ -122,6 +122,12 @@ Single-context layout. See `docs/agents/domain.md`.
   `skills/review/SKILL.md`, which leaves ids and the merge to
   `review save`. Skill files have no tests: after changing a command's
   arguments, run the commands the skills name against the built bin.
+* `review hash <path> [-o <folder>]` is `src/hash.ts`, dispatched in
+  `src/cli/review.ts` like `save`, so `hash` is reserved as a first
+  argument. It calls `readTarget`, the same reading and hashing `review`
+  uses, so its output equals the recorded `sha256`; keep it that way by
+  never hashing anywhere else. Test it in `test/hash.test.ts` by
+  comparing with a Persona file's front matter, not a fixed digest.
 * `review init` lives in `src/init.ts` and copies `skills/<name>/` (all
   files and nested folders) into `.agents/skills/`, then links
   `.claude/skills/<name>`. Dispatched in `src/cli/review.ts` like `save`.

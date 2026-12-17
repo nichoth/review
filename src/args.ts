@@ -106,3 +106,19 @@ export function parseReviewRespondArgs (argv:string[]) {
     const { code, spec, out } = parsed.values
     return { file, code, spec, out }
 }
+
+/**
+ * Parse the arguments of `review hash`: one path, and the `-o` folder the
+ * review would write, which the digest of a directory leaves out.
+ */
+export function parseHashArgs (argv:string[]) {
+    const parsed = parse(argv, {
+        out: { type: 'string', short: 'o' }
+    })
+    const [file, ...rest] = parsed.positionals
+    if (!file) throw new UsageError('missing <path> argument')
+    if (rest.length) throw new UsageError(`unexpected argument: ${rest[0]}`)
+    const { out } = parsed.values
+    if (out === '') throw new UsageError('--out needs a folder')
+    return { file, out }
+}

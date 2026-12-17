@@ -29,11 +29,11 @@ or `src/metadata.ts` (the shared hashing, `snapshotDirectory`),
 
 **Status:** ready-for-agent
 
-- [ ] For a file, stdout equals the `sha256` in the front matter of a
+- [x] For a file, stdout equals the `sha256` in the front matter of a
       review of the same path
-- [ ] For a directory in a git repo, stdout equals the recorded
+- [x] For a directory in a git repo, stdout equals the recorded
       `sha256`, without `-o` and with the same `-o`
-- [ ] After a file inside the Target changes, it prints a different value
-- [ ] A directory outside git exits 1 with empty stdout
-- [ ] A missing path exits 1 with empty stdout
-- [ ] No file or folder is created, and no harness is called
+- [x] After a file inside the Target changes, it prints a different value
+- [x] A directory outside git exits 1 with empty stdout
+- [x] A missing path exits 1 with empty stdout
+- [x] No file or folder is created, and no harness is called

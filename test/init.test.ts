@@ -105,7 +105,7 @@ test('files named init and save are reviewable as ./init', () => {
         assert.equal(res.status, 0, res.stderr)
         // No extension, so these are Code and go to `.scratch`.
         assert.ok(fs.existsSync(path.join(
-            dir, '.scratch', 'review', name, 'review.json')))
+            dir, '.scratch', 'review', name, 'README.md')))
     }
 })
 
@@ -230,13 +230,13 @@ test('init installs the Persona prompts with the review skill', () => {
     }
 })
 
-test('init installs the code response prompt with the respond skill', () => {
+test('init installs the document prompt with the respond skill', () => {
     const { dir, run } = setup()
     assert.equal(run(['init']).status, 0)
     assert.deepEqual(
         fs.readFileSync(path.join(
-            dir, '.agents', 'skills', 'respond', 'code-prompt.md')),
-        fs.readFileSync(shipped('respond', 'code-prompt.md')))
+            dir, '.agents', 'skills', 'respond', 'document-prompt.md')),
+        fs.readFileSync(shipped('respond', 'document-prompt.md')))
 })
 
 function listFiles (dir:string, base = dir):string[] {

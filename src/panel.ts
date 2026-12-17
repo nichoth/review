@@ -7,9 +7,7 @@ import {
     PERSONAS,
     validatePersonaAnswer,
     type Persona,
-    type PersonaAnswer,
-    type PersonaVerdict,
-    type ReviewContent
+    type PersonaAnswer
 } from './schema.ts'
 
 const PROMPT_DIR = fileURLToPath(
@@ -50,22 +48,6 @@ export function numbered ({ persona, findings }:PersonaAnswer) {
         fix: f.fix,
         evidence: f.evidence
     }))
-}
-
-/**
- * Join the Persona answers, given in Persona order, into one: a verdict
- * each, one summary labelled by Persona, and all the findings.
- */
-export function merge (answers:PersonaAnswer[]):ReviewContent {
-    const verdicts = Object.fromEntries(
-        answers.map(a => [a.persona, a.verdict])
-    ) as Record<Persona, PersonaVerdict>
-    const summary = answers
-        .map(a => `${LABELS[a.persona]}: ${a.summary}`)
-        .join('\n\n')
-    const findings = answers.flatMap(a =>
-        numbered(a).map(f => ({ ...f, persona: a.persona })))
-    return { verdicts, summary, findings }
 }
 
 export interface PersonaRun {

@@ -33,9 +33,8 @@ function setup (personas = panelOf({}, envelope)) {
     return { dir, harness, write, run, folder, fields, names }
 }
 
-// review.json is a bridge for the old `respond`, until ticket 08.
 const COMPLETE = [
-    ...PERSONAS.map(p => `${p}.md`), 'README.md', 'review.json'
+    ...PERSONAS.map(p => `${p}.md`), 'README.md'
 ].sort()
 
 test('a spec review lands in the Review Root, not beside the spec', () => {

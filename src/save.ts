@@ -17,7 +17,7 @@ import {
     runMeta,
     TargetError,
     writePersonaFile,
-    writeReviewFile
+    writeReadme
 } from './review-directory.ts'
 import {
     holdFolder,
@@ -142,11 +142,7 @@ function savePanel (
         for (const answer of answers) {
             writePersonaFile(reviewDir, target, meta, answer)
         }
-        const problems =
-            writeReviewFile(reviewDir, target, meta, answers)
-        if (problems.length) {
-            throw new SaveError(`invalid review:\n${problems.join('\n')}`)
-        }
+        writeReadme(reviewDir, target, meta, answers)
     } catch (err) {
         // All or nothing: take back what was written.
         for (const entry of fs.readdirSync(reviewDir)) {

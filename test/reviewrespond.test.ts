@@ -7,6 +7,7 @@ import {
     type FakeHarnessOptions
 } from './helpers/fake-harness.ts'
 import { answerOf, envelope, found } from './helpers/answers.ts'
+import { frontMatter } from './helpers/front-matter.ts'
 import {
     afterDisplay,
     CURSOR_HIDE,
@@ -104,8 +105,7 @@ test('writes a review, then a response to it', () => {
         'adversary.md',
         'auditor.md',
         'pragmatist.md',
-        'response.md',
-        'review.json'
+        'response.md'
     ])
     assert.equal(claude.calls().length, 3)
     // The responder reads the README, so it ran after the panel.
@@ -227,8 +227,7 @@ test('on a terminal, Ctrl-C during the response keeps the review',
             'README.md',
             'adversary.md',
             'auditor.md',
-            'pragmatist.md',
-            'review.json'
+            'pragmatist.md'
         ])
 
         // Two displays, the first ended before the second started.
@@ -270,7 +269,7 @@ test('a failing Persona stops the run before the responder', () => {
     assert.equal(res.stdout, '')
     assert.equal(codex.calls().length, 0)
     const reviewDir = path.join(dir, '.scratch', 'review', 'auth.md')
-    assert.ok(!fs.existsSync(path.join(reviewDir, 'review.json')))
+    assert.ok(!fs.existsSync(path.join(reviewDir, 'README.md')))
 })
 
 test('a failed response keeps the review and names its directory', () => {
@@ -287,12 +286,8 @@ test('a failed response keeps the review and names its directory', () => {
         'adversary.md',
         'auditor.md',
         'pragmatist.md',
-        'response.failed.log',
-        'review.json'
+        'response.failed.log'
     ])
-    const review = JSON.parse(
-        fs.readFileSync(path.join(dir, reviewDir, 'review.json'), 'utf8'))
-    assert.equal(review.findings.length, 3)
 
     // The error itself, not only the display's heading or the log's path.
     const error = res.stderr.slice(res.stderr.indexOf('reviewrespond: '))
@@ -322,22 +317,24 @@ test('--out puts the review where review --out would', () => {
     assert.equal(res.status, 0, res.stderr)
     const reviewDir = res.stdout.split('\n')[0]!
     assert.equal(reviewDir, theirs.stdout.trim())
-    assert.ok(fs.existsSync(path.join(dir, reviewDir, 'review.json')))
+    assert.ok(fs.existsSync(path.join(dir, reviewDir, 'README.md')))
     assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
 })
 
-test('--code --spec records the Spec in the Review File', () => {
+test('--code --spec records the Spec in the Persona files', () => {
     const { dir, run } = setup()
     fs.writeFileSync(path.join(dir, 'run.ts'), 'export const one = 1\n')
     const res = run(['run.ts', '--code', '--spec', 'auth.md'])
     assert.equal(res.status, 0, res.stderr)
     const reviewDir = path.join(dir, res.stdout.split('\n')[0]!)
-    const review = JSON.parse(
-        fs.readFileSync(path.join(reviewDir, 'review.json'), 'utf8'))
+    const review = frontMatter(
+        fs.readFileSync(path.join(reviewDir, 'auditor.md'), 'utf8'))
     assert.equal(
-        path.resolve(reviewDir, review.code), path.join(dir, 'run.ts'))
+        path.resolve(reviewDir, review['target'] as string),
+        path.join(dir, 'run.ts'))
     assert.equal(
-        path.resolve(reviewDir, review.spec), path.join(dir, 'auth.md'))
+        path.resolve(reviewDir, review['spec'] as string),
+        path.join(dir, 'auth.md'))
 })
 
 test('--code on a Spec is rejected before any harness runs', () => {

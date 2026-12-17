@@ -8,6 +8,7 @@ import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { streamJson } from './helpers/stream-json.ts'
 import { answerOf, envelope, found } from './helpers/answers.ts'
+import { frontMatter } from './helpers/front-matter.ts'
 import { afterDisplay, paints, runBinInPty } from './helpers/pty.ts'
 import {
     installFakeHarness,
@@ -16,7 +17,6 @@ import {
 } from './helpers/fake-harness.ts'
 import {
     childEnv,
-    RESPOND_BIN,
     REVIEW_BIN,
     runBin,
     tempDir
@@ -47,6 +47,8 @@ const GOOD:Record<Persona, string[]> = {
     })
 }
 
+const PERSONAS = ['auditor', 'adversary', 'pragmatist']
+
 function setup (opts:FakeHarnessOptions = { personas: GOOD }) {
     const dir = tempDir()
     fs.mkdirSync(path.join(dir, 'src'))
@@ -60,17 +62,28 @@ function setup (opts:FakeHarnessOptions = { personas: GOOD }) {
     // One Review Folder per Target, so there is no Review Number.
     const reviewDir = (_n = 1) =>
         path.join(dir, '.scratch', 'review', 'run.ts')
-    const reviewPath = (n = 1) => path.join(reviewDir(n), 'review.json')
-    const read = (n = 1) =>
-        JSON.parse(fs.readFileSync(reviewPath(n), 'utf8'))
-    return { dir, code, harness, run, reviewDir, reviewPath, read }
+    // `README.md` is written last, so it marks a complete review.
+    const reviewPath = (n = 1) => path.join(reviewDir(n), 'README.md')
+    const personaText = (persona:string) => fs.readFileSync(
+        path.join(reviewDir(), `${persona}.md`), 'utf8')
+    // What the run records, from the front matter of a Persona file.
+    const read = (_n = 1) => frontMatter(personaText('auditor'))
+    // Whether each Persona file holds every title, one Persona's titles
+    // in its own file.
+    const titles = (byPersona:Record<string, string[]>) =>
+        Object.entries(byPersona).every(([persona, list]) =>
+            list.every(t => personaText(persona).includes(t)))
+    const ids = () => new Set(PERSONAS.flatMap(persona =>
+        personaText(persona).match(/\b(AUD|ADV|PRA)-\d{3}\b/g) ?? []))
+    return {
+        dir, code, harness, run, reviewDir, reviewPath, read, titles, ids
+    }
 }
 
 const ARGS = ['src/run.ts', '-m', 'claude-opus-5-5']
 
-// review.json is a bridge for the old `respond`, until ticket 08.
 const PANEL_FILES = [
-    'README.md', 'adversary.md', 'auditor.md', 'pragmatist.md', 'review.json'
+    'README.md', 'adversary.md', 'auditor.md', 'pragmatist.md'
 ]
 
 // What a folder holds, leaving out the lock of a run that is going.
@@ -117,24 +130,25 @@ test('runs each Persona once, from the cwd, as the reviewer', () => {
         assert.equal(call[call.indexOf('--model') + 1], 'claude-sonnet-5-5')
         assert.equal(call[call.indexOf('--effort') + 1], 'high')
     }
-    assert.equal(read(1).model, 'claude-sonnet-5-5')
-    assert.equal(read(1).effort, 'high')
+    assert.equal(read(1)['model'], 'claude-sonnet-5-5')
+    assert.equal(read(1)['effort'], 'high')
 })
 
 test('records the code path and hash, and no spec fields', () => {
     const { code, run, read, reviewDir } = setup()
     assert.equal(run(ARGS).status, 0)
     const review = read(1)
-    assert.equal(review.code, '../../../src/run.ts')
-    assert.equal(path.resolve(reviewDir(1), review.code), code)
+    assert.equal(review['target'], '../../../src/run.ts')
+    assert.equal(review['kind'], 'code')
+    assert.equal(path.resolve(reviewDir(1), review['target'] as string), code)
     assert.equal(
-        review.codeSha256,
+        review['sha256'],
         createHash('sha256').update(CODE_TEXT).digest('hex'))
     assert.ok(!('spec' in review))
     assert.ok(!('specSha256' in review))
-    assert.equal(review.harness, 'claude')
-    assert.equal(review.commit, null)
-    assert.ok(!Number.isNaN(Date.parse(review.createdAt)))
+    assert.equal(review['harness'], 'claude')
+    assert.equal(review['commit'], null)
+    assert.ok(!Number.isNaN(Date.parse(review['createdAt'] as string)))
 })
 
 const SPEC_TEXT = '# Run\n\nExport the number one.\n'
@@ -152,14 +166,15 @@ test('--spec records the spec path and hash beside the code', () => {
     const res = run([...ARGS, '--spec', 'docs/run.md'])
     assert.equal(res.status, 0, res.stderr)
     const review = read(1)
-    assert.equal(review.code, '../../../src/run.ts')
+    assert.equal(review['target'], '../../../src/run.ts')
     assert.equal(
-        review.codeSha256,
+        review['sha256'],
         createHash('sha256').update(CODE_TEXT).digest('hex'))
-    assert.equal(review.spec, '../../../docs/run.md')
-    assert.equal(path.resolve(reviewDir(1), review.spec), spec)
+    assert.equal(review['spec'], '../../../docs/run.md')
     assert.equal(
-        review.specSha256,
+        path.resolve(reviewDir(1), review['spec'] as string), spec)
+    assert.equal(
+        review['specSha256'],
         createHash('sha256').update(SPEC_TEXT).digest('hex'))
 })
 
@@ -195,29 +210,31 @@ test('an unreadable --spec file fails before the harness', () => {
     assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
 })
 
-test('merges findings in Persona order, numbered per Persona', () => {
-    const { run, read } = setup()
+test('each Persona file holds its own verdict, ids and findings', () => {
+    const { run, reviewDir } = setup()
     assert.equal(run(ARGS).status, 0)
-    const { findings, summary, verdicts } = read(1)
-    assert.deepEqual(verdicts, {
-        auditor: 'reject',
-        adversary: 'approve',
-        pragmatist: 'conditional'
-    })
-    assert.deepEqual(
-        findings.map((f:{ id:string, title:string, persona:string }) =>
-            [f.id, f.title, f.persona]),
-        [
-            ['AUD-001', 'a1', 'auditor'],
-            ['AUD-002', 'a2', 'auditor'],
-            ['ADV-001', 'b1', 'adversary'],
-            ['PRA-001', 'c1', 'pragmatist'],
-            ['PRA-002', 'c2', 'pragmatist']
-        ])
-    // Each summary is present, labelled, in Persona order.
-    assert.match(summary, new RegExp('Auditor.*auditor-summary.*' +
-        'Adversary.*adversary-summary.*' +
-        'Pragmatist.*pragmatist-summary', 's'))
+    const expected:Record<string, [string, string[][]]> = {
+        auditor: ['reject', [['AUD-001', 'a1'], ['AUD-002', 'a2']]],
+        adversary: ['approve', [['ADV-001', 'b1']]],
+        pragmatist: [
+            'conditional', [['PRA-001', 'c1'], ['PRA-002', 'c2']]
+        ]
+    }
+    for (const persona of PERSONAS) {
+        const [verdict, findings] = expected[persona]!
+        const text = fs.readFileSync(
+            path.join(reviewDir(), `${persona}.md`), 'utf8')
+        assert.equal(frontMatter(text)['verdict'], verdict)
+        assert.ok(text.includes(`${persona}-summary`))
+        // Numbered in the order the Persona listed them.
+        let at = 0
+        for (const [id, title] of findings) {
+            const found = text.indexOf(id!, at)
+            assert.ok(found >= at && found !== -1, `${id} after ${at}`)
+            assert.ok(text.includes(title!), title)
+            at = found
+        }
+    }
 })
 
 // Each bad answer breaks a different field.
@@ -236,7 +253,7 @@ const ALWAYS_BAD = [
 ]
 
 test('a Persona with invalid output is retried with its errors', () => {
-    const { harness, run, read } = setup({
+    const { harness, run, ids } = setup({
         personas: {
             ...GOOD,
             adversary: [ADVERSARY.findings, ...GOOD.adversary]
@@ -244,7 +261,7 @@ test('a Persona with invalid output is retried with its errors', () => {
     })
     const res = run(ARGS)
     assert.equal(res.status, 0, res.stderr)
-    assert.equal(read(1).findings.length, 5)
+    assert.equal(ids().size, 5)
 
     const calls = harness.calls()
     assert.equal(calls.length, 4)
@@ -283,12 +300,11 @@ test('markdown and text files are still reviewed as a Spec', () => {
         assert.equal(res.status, 0, res.stderr)
         assert.equal(harness.calls().length, 3)
         assert.deepEqual(harness.cwds(), [docs, docs, docs])
-        const review = JSON.parse(fs.readFileSync(
-            path.join(dir, '.scratch', 'review', name, 'review.json'),
-            'utf8'))
-        assert.equal(review.spec, `../../../docs/${name}`)
-        assert.ok(review.specSha256)
-        assert.ok(!('code' in review))
+        const review = frontMatter(fs.readFileSync(path.join(
+            dir, '.scratch', 'review', name, 'auditor.md'), 'utf8'))
+        assert.equal(review['target'], `../../../docs/${name}`)
+        assert.equal(review['kind'], 'spec')
+        assert.ok(review['sha256'])
         assert.deepEqual(fs.readdirSync(docs), [name])
     }
 })
@@ -299,25 +315,6 @@ test('a code path that does not exist fails before the harness', () => {
     assert.notEqual(res.status, 0)
     assert.equal(harness.calls().length, 0)
     assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
-})
-
-test('respond rejects a review with neither spec nor code', () => {
-    const { dir, harness, run, read, reviewDir, reviewPath } = setup()
-    assert.equal(run(ARGS).status, 0)
-    const { code: _code, ...neither } = read(1)
-    fs.writeFileSync(reviewPath(1), JSON.stringify(neither))
-    // Without its markdown, this is a directory of an older version.
-    for (const name of fs.readdirSync(reviewDir(1))) {
-        if (name.endsWith('.md')) fs.rmSync(path.join(reviewDir(1), name))
-    }
-    const res = runBin(RESPOND_BIN, [reviewDir(1), '-m', 'opus'], {
-        cwd: dir,
-        pathDirs: [harness.dir]
-    })
-    assert.notEqual(res.status, 0)
-    // The validator names the two fields, rather than crashing later.
-    assert.match(res.stderr, /spec or code/)
-    assert.equal(harness.calls().length, 3)
 })
 
 test('--code on a code file writes the same review as without it', () => {
@@ -335,9 +332,9 @@ test('--out writes the code review there, creating the directory', () => {
     const { dir, run } = setup()
     const res = run([...ARGS, '--out', 'reviews'])
     assert.equal(res.status, 0, res.stderr)
-    const review = JSON.parse(fs.readFileSync(
-        path.join(dir, 'reviews', 'review.json'), 'utf8'))
-    assert.equal(review.code, '../src/run.ts')
+    const review = frontMatter(fs.readFileSync(
+        path.join(dir, 'reviews', 'auditor.md'), 'utf8'))
+    assert.equal(review['target'], '../src/run.ts')
     assert.ok(!fs.existsSync(path.join(dir, '.scratch')))
 })
 
@@ -367,7 +364,7 @@ test('an --out that is a file fails before the harness starts', () => {
 test('reads each Persona review from a stream of events', () => {
     const stream = (persona:string, title:string) => [streamJson(
         answerOf(persona, { findings: [finding(title)] }))]
-    const { run, read } = setup({
+    const { run, titles } = setup({
         personas: {
             auditor: stream('auditor', 'a1'),
             adversary: stream('adversary', 'b1'),
@@ -378,9 +375,9 @@ test('reads each Persona review from a stream of events', () => {
     assert.equal(res.status, 0, res.stderr)
     assert.equal(res.stdout.trim(),
         path.join('.scratch', 'review', 'run.ts'))
-    assert.deepEqual(
-        read(1).findings.map((f:{ title:string }) => f.title),
-        ['a1', 'b1', 'c1'])
+    assert.ok(titles({
+        auditor: ['a1'], adversary: ['b1'], pragmatist: ['c1']
+    }))
 })
 
 test('off a terminal, a code review prints only the path', () => {
@@ -428,7 +425,7 @@ test('on a terminal, one failing Persona keeps its error', async () => {
 
 test('Personas that finish out of order still make a review', async () => {
     // The Auditor is first in order, and its retry makes it end last.
-    const { dir, harness, read } = setup({
+    const { dir, harness, titles } = setup({
         personas: {
             ...GOOD,
             auditor: [bad('auditor').findings, ...GOOD.auditor]
@@ -442,9 +439,9 @@ test('Personas that finish out of order still make a review', async () => {
         { cwd: dir, pathDirs: [harness.dir] })
     assert.equal(res.status, 0, res.error + res.output)
     assert.equal(harness.calls().length, 4)
-    assert.deepEqual(
-        read(1).findings.map((f:{ title:string }) => f.title),
-        ['a1', 'a2', 'b1', 'c1', 'c2'])
+    assert.ok(titles({
+        auditor: ['a1', 'a2'], adversary: ['b1'], pragmatist: ['c1', 'c2']
+    }))
     afterDisplay(res.output)
 })
 

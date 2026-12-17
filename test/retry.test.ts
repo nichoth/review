@@ -15,9 +15,8 @@ const VALID = envelope(adversary())
 const BAD_SEVERITY = envelope(adversary({}, { severity: 'high' }))
 const BAD_EVIDENCE = envelope(adversary({}, { evidence: 'nope' }))
 
-// review.json is a bridge for the old `respond`, until ticket 08.
 const PANEL_FILES = [
-    'README.md', 'adversary.md', 'auditor.md', 'pragmatist.md', 'review.json'
+    'README.md', 'adversary.md', 'auditor.md', 'pragmatist.md'
 ]
 
 // What is left when the Adversary alone gives no valid answer.
@@ -155,10 +154,5 @@ test('null file, line and fix, and no evidence, are accepted', () => {
     const res = run()
     assert.equal(res.status, 0, res.stderr)
     assert.equal(prompts().length, 1)
-    const { findings } = JSON.parse(fs.readFileSync(
-        path.join(reviewDir(), 'review.json'), 'utf8'))
-    const [{ file, line, fix, evidence }] = findings
-    assert.deepEqual(
-        { file, line, fix, evidence },
-        { file: null, line: null, fix: null, evidence: [] })
+    assert.deepEqual(fs.readdirSync(reviewDir()).sort(), PANEL_FILES)
 })

@@ -5,6 +5,7 @@ import * as path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { installFakeHarness } from './helpers/fake-harness.ts'
 import { envelope, panelOf } from './helpers/answers.ts'
+import { frontMatter } from './helpers/front-matter.ts'
 import { afterDisplay, runBinInPty } from './helpers/pty.ts'
 import { REVIEW_BIN, runBin, tempDir } from './helpers/run.ts'
 
@@ -23,16 +24,19 @@ function setup () {
         REVIEW_BIN,
         [target, '-m', 'claude-opus-5-5'],
         { cwd, pathDirs: [harness.dir] })
-    const read = (name:string) => JSON.parse(fs.readFileSync(
-        path.join(dir, '.scratch', 'review', name, 'review.json'), 'utf8'))
+    // The run fields every file of a Review Folder records.
+    const recorded = (folder:string) => {
+        const fields = frontMatter(fs.readFileSync(
+            path.join(folder, 'auditor.md'), 'utf8'))
+        return { code: fields['target'], codeSha256: fields['sha256'] }
+    }
+    const read = (name:string) =>
+        recorded(path.join(dir, '.scratch', 'review', name))
     const git = (...args:string[]) => execFileSync('git', args, {
         cwd: dir,
         stdio: 'ignore'
     })
-    // The Review File in a Review Folder.
-    const recorded = (folder:string) => JSON.parse(fs.readFileSync(
-        path.join(folder, 'review.json'), 'utf8'))
-    // Review `target` and return the hash the Review File recorded.
+    // Review `target` and return the hash the Review Folder recorded.
     const hashOf = (target:string, name = path.basename(target)) => {
         const res = run(target)
         assert.equal(res.status, 0, res.stderr)
@@ -181,7 +185,7 @@ test('writing a review into the Target keeps codeSha256', () => {
     const name = path.basename(dir)
     const first = hashOf('.', name)
     assert.ok(fs.existsSync(path.join(
-        dir, '.scratch', 'review', name, 'review.json')))
+        dir, '.scratch', 'review', name, 'README.md')))
     write('.scratch/review/old/notes.md', 'changed\n')
     assert.equal(hashOf('.', name), first)
 })

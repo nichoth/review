@@ -37,10 +37,8 @@ Single-context layout. See `docs/agents/domain.md`.
 * `review` writes the Review Folder `.scratch/review/<base name>/` (or
   `-o <folder>`, which names the folder itself): `<persona>.md` for each
   Persona as its run ends, then `README.md` only when all three succeed
-  (`src/review-markdown.ts`, `src/review-directory.ts`). Until ticket 08
-  removes the old `respond` path, `review.json` is also written, so the
-  old directory path of `respond` and `reviewrespond` keeps working.
-  `review save --target` writes the same folder.
+  (`src/review-markdown.ts`, `src/review-directory.ts`). No `.json` file is
+  written. `review save --target` writes the same folder.
 * `claimFolder` and `releaseFolder` in `src/review-folder.ts` own a Review
   Folder: an exclusive `.running` lock holding the pid (a dead pid is
   stale), the ownership check by `target` or `input` in any file's front
@@ -92,23 +90,14 @@ Single-context layout. See `docs/agents/domain.md`.
   `README.md` (or that file), writes `response.md` beside it (or to `-o`),
   adds `Target:` to the prompt, and `addResponseLink` adds the README
   link. `reviewrespond` calls the same two functions on the folder. A
-  directory with `review.json` and no markdown still takes the old path
-  below until it is removed; tests of that path strip the `.md` files
-  that `review` writes (`asOldReview` in `test/respond.test.ts`).
-* `respond` on a review directory takes a review directory and reads its `review.json`. Response
-  files go beside it: `response_<MM>.json` and
-  `response_<MM>.failed.log` (`writeResponse`, `writeResponseFailedLog`
-  in `src/files.ts`). `respond` validates the review with
-  `validateReviewFile` before any spawn and the answers with
-  `validateResponseContent(content, findingIds)`. What differs between a
-  spec and a code review is behind `Target` (`readSpec`, `readCode`) in
-  `src/respond-run.ts`; the code prompt is
-  `skills/respond/code-prompt.md`.
+  directory that is not a Review Folder, such as an old `review_<NN>`
+  one, is an error. `respond` tests that need a plain input use a
+  `feedback.md` in the temp dir (`setup` in `test/respond.test.ts`).
 * The preflight and run of `respond` are in `src/respond-run.ts`, under
   the same rules as `src/review-run.ts` below. Settings, resolving the
-  responder and reading the review are separate calls:
-  `src/cli/respond.ts` reads the review between the first two, which
-  decides the error reported when both are wrong.
+  responder and reading the document are separate calls:
+  `src/cli/respond.ts` reads the document after the first, which decides
+  the error reported when both are wrong.
 * A failed `npm run build` still emits `dist/`, so check that it
   succeeded before trusting a `node --test` run on its own.
 * `review save` lives in `src/save.ts`; `src/cli/review.ts` dispatches on
@@ -122,10 +111,10 @@ Single-context layout. See `docs/agents/domain.md`.
 * The in-session counterpart of `respond` is `skills/respond/SKILL.md`.
 * `review` and `review save` both build the Review Folder through
   `src/review-directory.ts` (Target reading and hashing, Review Folder,
-  Persona files, `README.md`, `review.json`). Change fields, naming or hashing there.
+  Persona files, `README.md`). Change fields, naming or hashing there.
   It throws `TargetError`, which each command turns into its own
   failure. The in-session counterpart of `review` is
-  `skills/review/SKILL.md`, which leaves ids and the merge to
+  `skills/review/SKILL.md`, which leaves ids to
   `review save`. Skill files have no tests: after changing a command's
   arguments, run the commands the skills name against the built bin.
 * `review hash <path> [-o <folder>]` is `src/hash.ts`, dispatched in
@@ -189,17 +178,13 @@ Single-context layout. See `docs/agents/domain.md`.
   kind belongs in that kind's three prompts. `PERSONAS` in `src/schema.ts` sets the
   merge order.
 * A Persona writes a `PersonaAnswer` (`validatePersonaAnswer`,
-  `personaAnswerSchema`): no finding ids. `merge` in `src/panel.ts` adds
-  the ids and `persona`, copying findings field by field, and
-  `validateReviewContent` checks that merged shape for `respond` and
-  `review save`. `numbered` gives the findings of a Persona file. A new
-  finding field goes in all of these, `rules.md`,
-  and both `respond` prompts. Persona names are lowercase in files; the
+  `personaAnswerSchema`): no finding ids. `numbered` in `src/panel.ts`
+  adds them, copying findings field by field, for the Persona files and
+  `README.md`. A new finding field goes in `numbered`, `rules.md` and the
+  `respond` prompt. Persona names are lowercase in files; the
   labels for people are `LABELS` in `src/panel.ts`.
-* `ReviewFile` is a union told apart by `code`. Check `review.code`
-  before using `review.spec`.
-* A code review may carry a Spec (`--spec`), so `spec` being present does
-  not make a Spec review. Test for `code`.
+* A code review may carry a Spec (`--spec`), so a `spec` field in front
+  matter does not make a Spec review. Test the `kind` field.
 * Each command has its own parser in `src/args.ts`: `parseReviewArgs`,
   `parseSaveArgs`, `parseCommandArgs` (`respond`) and
   `parseReviewRespondArgs`. Add a flag only to the commands that take it. A test for a flag that must fail can
@@ -214,10 +199,9 @@ Single-context layout. See `docs/agents/domain.md`.
 * A directory Target goes through `snapshotDirectory(dir, skip)` in
   `src/metadata.ts`, which gives its file count and `sha256`. `skip` is
   `digestSkips(folder)`: the Review Root under the cwd and the `-o` folder,
-  each left out when inside the Target. `compareCode` passes the review
-  folder. Install the fake harness outside the Target in such tests, or
+  each left out when inside the Target. Install the fake harness outside the Target in such tests, or
   its call records change the digest.
-* The Review File's directory may be outside the Target's repo. Take the
+* The Review Folder may be outside the Target's repo. Take the
   harness cwd and `commit` from the Target or Spec path, not from it.
 * `runSave` only handles `SaveError`, so wrap anything in `src/save.ts`
   that reads the file system, and turn a `TargetError` into one. Outside git a directory snapshot reads only
@@ -263,11 +247,11 @@ Single-context layout. See `docs/agents/domain.md`.
   response in the same process.
 * `reviewrespond` (`src/cli/reviewrespond.ts`) finishes both preflights
   before the review starts, so a new responder check belongs in
-  `resolveResponder` or earlier, not in `readReview` or `runResponse`. Its
+  `resolveResponder` or earlier, not in `readDocument` or `runDocumentResponse`. Its
   tests (`test/reviewrespond.test.ts`) need one fake per role: `claude`
   with `personas` and `codex` with `outputs`, since a single fake with
   `personas` exits 97 on the respond prompt. After a failed response,
-  stderr already holds the review directory (display heading, failed log
+  stderr already holds the Review Folder (display heading, failed log
   path), so test the error from the `reviewrespond:` prefix on.
 * The `bin` map is repeated in the root entry of `package-lock.json`;
   change it with `package.json`.

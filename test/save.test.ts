@@ -82,9 +82,9 @@ function setupPanel () {
             assert.ok(/"?createdAt"?: "/.test(text), name)
             return [name, text.replace(/^\s*"?createdAt"?: .*\n/m, '')]
         }))
-    // review.json, the bridge for the old `respond`.
-    const reviewJson = (folder:string) => JSON.parse(fs.readFileSync(
-        path.join(dir, folder, 'review.json'), 'utf8'))
+    // What the run recorded, from the front matter of a Persona file.
+    const recorded = (folder:string) => frontMatter(fs.readFileSync(
+        path.join(dir, folder, 'auditor.md'), 'utf8'))
     const exists = (...parts:string[]) =>
         fs.existsSync(path.join(dir, ...parts))
     return {
@@ -96,7 +96,7 @@ function setupPanel () {
         made,
         save,
         contents,
-        reviewJson,
+        recorded,
         exists
     }
 }
@@ -119,8 +119,7 @@ for (const [name, target, [folder]] of PANEL_TARGETS) {
         assert.equal(saved, folder)
         assert.deepEqual(contents(saved), before)
         assert.deepEqual(Object.keys(contents(saved)), [
-            'README.md', 'adversary.md', 'auditor.md', 'pragmatist.md',
-            'review.json'
+            'README.md', 'adversary.md', 'auditor.md', 'pragmatist.md'
         ])
         assert.equal(harness.calls().length, calls)
     })
@@ -235,15 +234,15 @@ test('an empty directory is not saved', () => {
 })
 
 test('--spec with Code records the Spec as review does', () => {
-    const { files, made, contents, reviewJson } = setupPanel()
+    const { files, made, contents, recorded } = setupPanel()
     const args = ['--spec', 'docs/auth.md', ...MODEL]
     const reviewed = made(['src/run.ts', ...args])
     const before = contents(reviewed)
     const saved = made(
         ['save', ...files, '--target', 'src/run.ts', ...args])
-    const file = reviewJson(saved)
-    assert.equal(file.spec, '../../../docs/auth.md')
-    assert.equal(file.specSha256, sha(SPEC_TEXT))
+    const file = recorded(saved)
+    assert.equal(file['spec'], '../../../docs/auth.md')
+    assert.equal(file['specSha256'], sha(SPEC_TEXT))
     assert.deepEqual(contents(saved), before)
 })
 
@@ -283,15 +282,15 @@ test('a saved panel obeys the ownership rule, all or nothing', () => {
 
 for (const out of [path.join('src', 'reviews'), path.join('src', 'a', 'b')]) {
     test(`a directory saved into ${out} has review's digest`, () => {
-        const { files, made, reviewJson } = setupPanel()
+        const { files, made, recorded } = setupPanel()
         const args = ['--out', out, ...MODEL]
         const save = ['save', ...files, '--target', 'src', ...args]
-        const first = reviewJson(made(save))
-        const reviewed = reviewJson(made(['src', ...args]))
-        const again = reviewJson(made(save))
-        assert.equal(typeof first.codeSha256, 'string')
-        assert.equal(first.codeSha256, reviewed.codeSha256)
-        assert.equal(again.codeSha256, reviewed.codeSha256)
+        const first = recorded(made(save))
+        const reviewed = recorded(made(['src', ...args]))
+        const again = recorded(made(save))
+        assert.equal(typeof first['sha256'], 'string')
+        assert.equal(first['sha256'], reviewed['sha256'])
+        assert.equal(again['sha256'], reviewed['sha256'])
     })
 }
 

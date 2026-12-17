@@ -17,7 +17,7 @@ import {
     runMeta,
     TargetError,
     writePersonaFile,
-    writeReviewFile,
+    writeReadme,
     type Target
 } from './review-directory.ts'
 import { collect, runPanel, type PersonaRun } from './panel.ts'
@@ -123,7 +123,7 @@ export async function runReview (run:ReviewRun):Promise<string> {
     return reviewDir
 }
 
-// Run the panel, then write its Persona files and the Review File.
+// Run the panel, then write its Persona files and `README.md`.
 async function writeReview (
     { target, resolved, adapter }:ReviewRun,
     reviewDir:string,
@@ -136,7 +136,7 @@ async function writeReview (
         effort: resolved.effort,
         schema: personaAnswerSchema
     }
-    // Shared by the Persona files and the Review File of this run.
+    // Shared by the Persona files and `README.md` of this run.
     const meta = runMeta(target, { ...resolved, harness: adapter.name })
     // Written as each Persona ends, so a later failure or an interrupt
     // does not lose it.
@@ -168,10 +168,5 @@ async function writeReview (
             path.relative(process.cwd(), reviewDir))
     }
 
-    const problems =
-        writeReviewFile(reviewDir, target, meta, panel.answers)
-    if (problems.length) {
-        throw new CommandError(
-            `invalid review file:\n${problems.join('\n')}`)
-    }
+    writeReadme(reviewDir, target, meta, panel.answers)
 }

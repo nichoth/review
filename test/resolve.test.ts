@@ -5,6 +5,7 @@ import * as path from 'node:path'
 import { installFakeHarness } from './helpers/fake-harness.ts'
 import { envelope, panelOf } from './helpers/answers.ts'
 import { REVIEW_BIN, runBin, tempDir } from './helpers/run.ts'
+import { frontMatter } from './helpers/front-matter.ts'
 
 function setup () {
     const dir = tempDir()
@@ -17,8 +18,8 @@ function setup () {
         cwd: dir,
         pathDirs: [harness.dir]
     })
-    const review = () => JSON.parse(fs.readFileSync(
-        path.join(dir, '.scratch', 'review', 'auth.md', 'review.json'),
+    const review = () => frontMatter(fs.readFileSync(
+        path.join(dir, '.scratch', 'review', 'auth.md', 'auditor.md'),
         'utf8'))
     return { dir, harness, run, review }
 }

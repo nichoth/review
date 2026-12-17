@@ -5,6 +5,7 @@ import * as path from 'node:path'
 import { installFakeHarness } from './helpers/fake-harness.ts'
 import { panelOf } from './helpers/answers.ts'
 import { REVIEW_BIN, runBin, tempDir } from './helpers/run.ts'
+import { frontMatter } from './helpers/front-matter.ts'
 
 test('an OpenAI model ID with no harness runs through codex', () => {
     const { harness, run, review } = setup()
@@ -72,8 +73,8 @@ function setup () {
     })
     const run = (args:string[]) => runBin(
         REVIEW_BIN, args, { cwd: dir, pathDirs: [harness.dir] })
-    const review = () => JSON.parse(fs.readFileSync(
-        path.join(dir, '.scratch', 'review', 'auth.md', 'review.json'),
+    const review = () => frontMatter(fs.readFileSync(
+        path.join(dir, '.scratch', 'review', 'auth.md', 'auditor.md'),
         'utf8'))
     return { dir, harness, run, review }
 }

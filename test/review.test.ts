@@ -32,7 +32,6 @@ const CONTENT = { summary: 'The spec is thin.', findings: [FINDING] }
 
 const NAMES = ['auditor', 'adversary', 'pragmatist'] as const
 const VERDICTS = ['conditional', 'approve', 'reject']
-const LABELS = ['Auditor', 'Adversary', 'Pragmatist']
 const PREFIXES = ['AUD', 'ADV', 'PRA']
 
 // Each Persona answers `CONTENT` under its own name and verdict.
@@ -44,12 +43,6 @@ const answers = (wrap:(content:object) => string) => Object.fromEntries(
 // A single envelope, which is a stream of one line.
 const GOOD = answers(envelope)
 
-// What the three answers merge to.
-const SUMMARY = LABELS
-    .map(name => `${name}: ${CONTENT.summary}`)
-    .join('\n\n')
-const FINDINGS = NAMES.map((persona, i) => (
-    { id: `${PREFIXES[i]}-001`, ...FINDING, persona }))
 function setup (opts?:FakeHarnessOptions) {
     const dir = tempDir()
     fs.mkdirSync(path.join(dir, 'docs'))
@@ -81,7 +74,7 @@ test('each Persona file holds its answer and the run settings', () => {
     const { dir, run } = setup()
     const res = run([...ARGS, '--effort', 'high'])
     assert.equal(res.status, 0, res.stderr)
-    const review = readJson(reviewFile(dir))
+    const review = recorded(dir)
     NAMES.forEach((persona, i) => {
         const text = fs.readFileSync(
             path.join(reviewDir(dir), `${persona}.md`), 'utf8')
@@ -96,39 +89,51 @@ test('each Persona file holds its answer and the run settings', () => {
     })
 })
 
-test('writes the merged Review File', () => {
-    const { dir, run } = setup()
-    const res = run(ARGS)
-    assert.equal(res.status, 0, res.stderr)
-
-    const review = readJson(reviewFile(dir))
-    assert.deepEqual(review.verdicts, {
-        auditor: 'conditional',
-        adversary: 'approve',
-        pragmatist: 'reject'
-    })
-    assert.ok(!('verdict' in review))
-    assert.equal(review.summary, SUMMARY)
-    assert.deepEqual(review.findings, FINDINGS)
-    // The id is the first field of a finding.
-    assert.equal(Object.keys(review.findings[0])[0], 'id')
-})
-
 const reviewDir = (dir:string) =>
     path.join(dir, '.scratch', 'review', 'auth.md')
-const reviewFile = (dir:string) => path.join(reviewDir(dir), 'review.json')
+// `README.md` is written last, so it marks a complete review.
+const reviewFile = (dir:string) => path.join(reviewDir(dir), 'README.md')
 
-const readJson = (file:string) => JSON.parse(fs.readFileSync(file, 'utf8'))
+const personaText = (folder:string, persona:string) =>
+    fs.readFileSync(path.join(folder, `${persona}.md`), 'utf8')
 
-// review.json is a bridge for the old `respond`, until ticket 08.
+// What a spec review records, from the front matter of a Persona file.
+interface Recorded {
+    spec:string;
+    specSha256:string;
+    model:string;
+    harness:string;
+    effort:string|null;
+    commit:string|null;
+    createdAt:string;
+}
+const recordedIn = (folder:string) => {
+    const fields = frontMatter(personaText(folder, 'auditor'))
+    return {
+        ...fields, spec: fields['target'], specSha256: fields['sha256']
+    } as unknown as Recorded
+}
+const recorded = (dir:string) => recordedIn(reviewDir(dir))
+
+// Each Persona file holds its verdict, summary and finding.
+function holdsAnswers (dir:string):void {
+    NAMES.forEach((persona, i) => {
+        const text = personaText(reviewDir(dir), persona)
+        assert.equal(frontMatter(text)['verdict'], VERDICTS[i])
+        assert.ok(text.includes(CONTENT.summary))
+        assert.ok(text.includes(FINDING.title))
+        assert.ok(text.includes(`${PREFIXES[i]}-001`))
+    })
+}
+
 const PANEL_FILES = [
-    'README.md', 'adversary.md', 'auditor.md', 'pragmatist.md', 'review.json'
+    'README.md', 'adversary.md', 'auditor.md', 'pragmatist.md'
 ]
 
 test('records metadata outside a git repo', () => {
     const { dir, spec, run } = setup()
     assert.equal(run(ARGS).status, 0)
-    const review = JSON.parse(fs.readFileSync(reviewFile(dir), 'utf8'))
+    const review = recorded(dir)
     assert.equal(review.spec, '../../../docs/auth.md')
     assert.equal(path.resolve(reviewDir(dir), review.spec), spec)
     assert.equal(
@@ -151,7 +156,7 @@ test('records HEAD as the commit inside a git repo', () => {
     git('-c', 'user.name=t', '-c', 'user.email=t@example.com',
         'commit', '-q', '-m', 'init')
     assert.equal(run(ARGS).status, 0)
-    const review = JSON.parse(fs.readFileSync(reviewFile(dir), 'utf8'))
+    const review = recorded(dir)
     assert.equal(review.commit, git('rev-parse', 'HEAD'))
 })
 
@@ -216,20 +221,20 @@ test('numbers findings per Persona, in the order it listed them', () => {
     })
     const res = run(ARGS)
     assert.equal(res.status, 0, res.stderr)
-    const { findings, summary } = JSON.parse(
-        fs.readFileSync(reviewFile(dir), 'utf8'))
-    assert.deepEqual(
-        findings.map((f:{ id:string, title:string, persona:string }) =>
-            [f.id, f.title, f.persona]),
-        [
-            ['AUD-001', 'a1', 'auditor'],
-            ['AUD-002', 'a2', 'auditor'],
-            ['ADV-001', 'b1', 'adversary'],
-            ['PRA-001', 'c1', 'pragmatist'],
-            ['PRA-002', 'c2', 'pragmatist']
-        ])
-    assert.match(summary, new RegExp('Auditor.*a1-summary.*' +
-        'Adversary.*b1-summary.*Pragmatist.*c1-summary', 's'))
+    const expected = {
+        auditor: ['a1', 'a2'], adversary: ['b1'], pragmatist: ['c1', 'c2']
+    }
+    NAMES.forEach((persona, i) => {
+        const text = personaText(reviewDir(dir), persona)
+        expected[persona].forEach((title, n) => {
+            // Numbered in the order listed, and its own id was dropped.
+            assert.ok(text.includes(
+                `${PREFIXES[i]}-${String(n + 1).padStart(3, '0')}`))
+            assert.ok(text.includes(title))
+        })
+        assert.ok(text.includes(`${expected[persona][0]}-summary`))
+        assert.ok(!text.includes('F-042'))
+    })
 })
 
 test('does not change the spec', () => {
@@ -305,7 +310,7 @@ test('uses reviewer settings from the config', () => {
     const call = harness.calls()[0]!
     assert.equal(call[call.indexOf('--model') + 1], 'claude-sonnet-5-5')
     assert.equal(call[call.indexOf('--effort') + 1], 'high')
-    const review = JSON.parse(fs.readFileSync(reviewFile(dir), 'utf8'))
+    const review = recorded(dir)
     assert.equal(review.model, 'claude-sonnet-5-5')
     assert.equal(review.harness, 'claude')
     assert.equal(review.effort, 'high')
@@ -326,7 +331,7 @@ test('command line effort overrides reviewer effort', () => {
     const call = harness.calls()[0]!
     assert.equal(call[call.indexOf('--model') + 1], 'claude-sonnet-5-5')
     assert.equal(call[call.indexOf('--effort') + 1], 'high')
-    const review = JSON.parse(fs.readFileSync(reviewFile(dir), 'utf8'))
+    const review = recorded(dir)
     assert.equal(review.harness, 'claude')
     assert.equal(review.effort, 'high')
 })
@@ -347,7 +352,7 @@ test('positional harness overrides the configured harness', () => {
     const call = pi.calls()[0]!
     assert.equal(call[call.indexOf('--model') + 1], 'custom-model')
     assert.equal(call[call.indexOf('--thinking') + 1], 'low')
-    const review = JSON.parse(fs.readFileSync(reviewFile(dir), 'utf8'))
+    const review = recorded(dir)
     assert.equal(review.model, 'custom-model')
     assert.equal(review.harness, 'pi')
     assert.equal(review.effort, 'low')
@@ -365,7 +370,7 @@ test('explicit model ignores all configured reviewer settings', () => {
     const call = harness.calls()[0]!
     assert.equal(call[call.indexOf('--model') + 1], 'claude-sonnet-5-5')
     assert.equal(call[call.indexOf('--effort') + 1], 'high')
-    const review = JSON.parse(fs.readFileSync(reviewFile(dir), 'utf8'))
+    const review = recorded(dir)
     assert.equal(review.model, 'claude-sonnet-5-5')
     assert.equal(review.harness, 'claude')
     assert.equal(review.effort, 'high')
@@ -383,7 +388,7 @@ test('finds config from a subfolder', () => {
     assert.equal(res.status, 0, res.stderr)
     const call = harness.calls()[0]!
     assert.equal(call[call.indexOf('--model') + 1], 'claude-sonnet-5-5')
-    const review = JSON.parse(fs.readFileSync(reviewFile(path.join(dir, 'docs')), 'utf8'))
+    const review = recorded(path.join(dir, 'docs'))
     assert.equal(review.model, 'claude-sonnet-5-5')
 })
 
@@ -416,7 +421,7 @@ test('expands a configured model alias', () => {
     assert.equal(res.status, 0, res.stderr)
     const call = harness.calls()[0]!
     assert.equal(call[call.indexOf('--model') + 1], 'claude-opus-5-5')
-    const review = JSON.parse(fs.readFileSync(reviewFile(dir), 'utf8'))
+    const review = recorded(dir)
     assert.equal(review.model, 'claude-opus-5-5')
     assert.equal(review.harness, 'claude')
 })
@@ -521,7 +526,7 @@ test('null and absent configured effort use the harness default', () => {
         assert.equal(res.status, 0, res.stderr)
         assert.equal(harness.calls().length, 3)
         assert.ok(!harness.calls()[0]!.includes('--effort'))
-        const review = JSON.parse(fs.readFileSync(reviewFile(dir), 'utf8'))
+        const review = recorded(dir)
         assert.equal(review.effort, null)
     }
 })
@@ -538,7 +543,7 @@ test('--out names the Review Folder, with a relative spec', () => {
     const { dir, harness, run } = setup()
     const res = run([...ARGS, '--out', 'reviews'])
     assert.equal(res.status, 0, res.stderr)
-    const review = readJson(path.join(dir, 'reviews', 'review.json'))
+    const review = recordedIn(path.join(dir, 'reviews'))
     assert.equal(review.spec, '../docs/auth.md')
     assert.deepEqual(fs.readdirSync(path.join(dir, 'docs')), ['auth.md'])
     const docs = path.join(dir, 'docs')
@@ -587,9 +592,7 @@ test('reads the review from a stream of events', () => {
     const res = run(ARGS)
     assert.equal(res.status, 0, res.stderr)
     assert.equal(res.stdout.trim(), path.join('.scratch', 'review', 'auth.md'))
-    const review = JSON.parse(fs.readFileSync(reviewFile(dir), 'utf8'))
-    assert.equal(review.summary, SUMMARY)
-    assert.deepEqual(review.findings, FINDINGS)
+    holdsAnswers(dir)
 })
 
 test('skips a line in the stream that is not JSON', () => {
@@ -600,8 +603,7 @@ test('skips a line in the stream that is not JSON', () => {
     const { dir, run } = setup({ personas: answers(stdout) })
     const res = run(ARGS)
     assert.equal(res.status, 0, res.stderr)
-    const review = JSON.parse(fs.readFileSync(reviewFile(dir), 'utf8'))
-    assert.deepEqual(review.findings, FINDINGS)
+    holdsAnswers(dir)
 })
 
 test('on a terminal, a long path keeps the run settings', async () => {
